@@ -233,12 +233,18 @@ def main():
         sim_time_now = robot.getTime()
         front_image_path = ''
         right_image_path = ''
+        front_edge_image_path = ''
+        right_edge_image_path = ''
         if sim_time_now >= next_image_time:
             next_image_time = sim_time_now + IMAGE_SAMPLE_INTERVAL_S
             front_abs, front_image_path = logger.image_path_for('front', sim_time_now)
             right_abs, right_image_path = logger.image_path_for('right', sim_time_now)
+            front_edge_abs, front_edge_image_path = logger.image_path_for('front_edge', sim_time_now)
+            right_edge_abs, right_edge_image_path = logger.image_path_for('right_edge', sim_time_now)
             cv2.imwrite(front_abs, cv2.resize(img_bgr_front, IMAGE_SAVE_SIZE))
             cv2.imwrite(right_abs, cv2.resize(img_bgr_right, IMAGE_SAVE_SIZE))
+            cv2.imwrite(front_edge_abs, cv2.resize(wall_status['edges'], IMAGE_SAVE_SIZE))
+            cv2.imwrite(right_edge_abs, cv2.resize(wall_status_right['edges'], IMAGE_SAVE_SIZE))
 
         logger.log_row([
             round(robot.getTime(), 3),
@@ -255,7 +261,7 @@ def main():
             round(robot_xy[0], 4), round(robot_xy[1], 4), round(robot_heading, 4),
             *[round(v, 1) for v in ps_values],
             round(path_length_m, 4),
-            front_image_path, right_image_path,
+            front_image_path, right_image_path, front_edge_image_path, right_edge_image_path,
             wall_status_clean['wall_ahead'], wall_status_clean['wall_left'], wall_status_clean['wall_front_right'],
             wall_status_right_clean['wall_right'],
             round(wall_status_clean['left_density'], 5), round(wall_status_clean['center_density'], 5),
@@ -265,8 +271,12 @@ def main():
             round(decision_latency_ms, 4),
         ])
 
-        # Visualize the Canny edge map used for the wall density calculation.
+        # Visualize the wall-detection mask/edge map each camera actually
+        # computed wall_ahead/wall_right from (see front_edge_image_path/
+        # right_edge_image_path in trial_logger.LOG_HEADER for the saved
+        # versions of these same arrays).
         cv2.imshow("Edges", wall_status['edges'])
+        cv2.imshow("Right Edges", wall_status_right['edges'])
 
         if target_visible:
             print('Target detected! Direction:', target_direction)

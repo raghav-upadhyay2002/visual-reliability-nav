@@ -57,7 +57,15 @@ LOG_HEADER = [
     # IMAGE_SAMPLE_INTERVAL_S in config.py) -- empty string on rows between
     # samples. These are the post-corruption images actually seen by the
     # vision detectors, not clean ground truth.
-    'front_image_path', 'right_image_path',
+    # The post-corruption frames' processed wall-detection signal -- what the
+    # detectors actually computed wall_ahead/wall_right from, not just the
+    # raw camera pixels. Front: the HSV wall-color mask (ColorWallDetector)
+    # or Canny edge map (older vision.WallDetector). Right: the color mask
+    # of the cropped bottom strip (color path) or that strip's grayscale
+    # (older brightness-threshold path) -- either way, the same crop
+    # detect_walls_status_right actually computes mean_right/wall_right from,
+    # not the full right_image_path frame above it.
+    'front_image_path', 'right_image_path', 'front_edge_image_path', 'right_edge_image_path',
     # Research-only ground truth: the SAME detectors run on the pre-corruption
     # frame, via a SEPARATE detector instance (own debounce/hold state) so
     # this never influences the real, corrupted-driven detector that actually

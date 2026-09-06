@@ -40,16 +40,36 @@ MAX_SEVERITY = 5
 
 
 def _low_illumination(img_bgr, severity):
-    """Scale down the HSV value channel -- simulates a dim/low-light scene.
+    """Scale down HSV value AND saturation, plus add sensor-noise-like
+    Gaussian noise that grows with severity -- simulates a real camera's
+    degraded output in low light, not just "everything gets darker".
 
-    Working in HSV (rather than scaling BGR directly) keeps hue/saturation
-    intact so this reads as "darker", not "differently colored".
+    The original version only scaled the V channel, on the reasoning that
+    keeping hue/saturation intact makes this read as "darker" rather than
+    "differently colored". That turned out to make it a no-op against this
+    project's wall detector (vision_color.ColorWallDetector), which reads
+    ONLY hue+saturation and never touches V at all -- measured on a real
+    sweep trial, severity 1 vs. severity 5 produced wall-density readings
+    differing by <0.0006 (rounding noise from the BGR<->HSV round-trip, not a
+    real effect) and bit-identical wall_ahead/left/front_right/right flags
+    every frame (see RELATED_WORK.md). A real camera's signal-to-noise ratio
+    drops as available light drops, which desaturates colors and raises the
+    visible noise floor -- both of which a hue+saturation detector actually
+    responds to, unlike pure brightness. Noise is added in BGR space (after
+    converting back from HSV) so it isn't itself confined to V.
     """
-    factor = [0.8, 0.6, 0.45, 0.3, 0.15][severity - 1]
+    v_factor = [0.8, 0.6, 0.45, 0.3, 0.15][severity - 1]
+    s_factor = [0.95, 0.85, 0.7, 0.55, 0.4][severity - 1]
+    noise_std = [3, 6, 10, 16, 24][severity - 1]
+
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[:, :, 2] *= factor
+    hsv[:, :, 1] *= s_factor
+    hsv[:, :, 2] *= v_factor
     hsv = np.clip(hsv, 0, 255).astype(np.uint8)
-    return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+    out = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR).astype(np.float32)
+
+    noise = np.random.normal(0, noise_std, out.shape)
+    return np.clip(out + noise, 0, 255).astype(np.uint8)
 
 
 def _defocus_blur(img_bgr, severity):
@@ -130,19 +150,42 @@ def _noise(img_bgr, severity):
 
 
 def _brightness_contrast(img_bgr, severity):
-    """Blend toward a bright near-white value -- simulates overexposed/washed-out/hazy
-    imaging. The complementary failure direction to _low_illumination's darkening.
+    """Overexposed/washed-out/hazy imaging -- the complementary failure
+    direction to _low_illumination's darkening. Scales HSV saturation down
+    and value up, same technique as _low_illumination (which scales both
+    down), rather than the original version's `alpha*pixel + (1-alpha)*235`
+    blend toward a fixed near-white BGR target.
 
-    new = alpha*pixel + (1-alpha)*HAZE_TARGET, so pixels are pulled toward a
-    light haze color as severity rises (alpha falls) rather than toward an
-    arbitrary offset -- a naive `alpha*pixel + beta` with small beta actually
-    darkens bright pixels (e.g. a 230-value floor pixel), which reads as dim,
-    not washed-out.
+    That original version was measured (on a real sweep of train_maze_01,
+    wall_hue 110) to be a severity CLIFF, not a scale: severities 1-3 caused
+    literally zero change to wall_ahead/wall_left/velocities vs. the clean
+    pipeline (0.000 divergence across ~4000 logged rows each), while
+    severities 4-5 caused total divergence (1.000) and near-instant collision
+    (~115 rows). Root cause: blending toward a fixed BGR target degrades a
+    given wall color's HSV saturation at a rate that depends on that color's
+    hue/value (verified: this maze's wall color didn't cross
+    vision_color.MIN_SATURATION=40 until alpha dropped from 0.55 to 0.4, all
+    at once across the whole frame -- unlike occlusion/noise, this corruption
+    is spatially uniform, so there's no gradual "some pixels flip before
+    others" transition zone). Directly scaling saturation by a fixed
+    multiplicative factor instead degrades every wall color by the same
+    RELATIVE amount regardless of its hue -- e.g. severity 5 always leaves
+    ~10% of original saturation, rather than always moving every color
+    exactly (1-alpha)*235 closer to one fixed absolute target. Re-verified
+    against the same real train_maze_01 images with this fix: still not
+    perfectly linear (an inherent property of a hard-threshold classifier
+    over a finite pixel population -- some clustering of crossings remains),
+    but every severity now produces a distinct, monotonically increasing
+    effect (~10%/17%/28%/60%/100% reduction in wall-mask pixel fraction)
+    instead of 3 no-op levels followed by a 0-to-100% cliff.
     """
-    HAZE_TARGET = 235
-    alpha = [0.85, 0.7, 0.55, 0.4, 0.25][severity - 1]
-    beta = (1 - alpha) * HAZE_TARGET
-    return cv2.convertScaleAbs(img_bgr, alpha=alpha, beta=beta)
+    s_factor = [0.40, 0.34, 0.22, 0.195, 0.15][severity - 1]
+    v_factor = [1.15, 1.25, 1.35, 1.45, 1.55][severity - 1]
+    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[:, :, 1] *= s_factor
+    hsv[:, :, 2] *= v_factor
+    hsv = np.clip(hsv, 0, 255).astype(np.uint8)
+    return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
 
 def _reduced_fov(img_bgr, severity):

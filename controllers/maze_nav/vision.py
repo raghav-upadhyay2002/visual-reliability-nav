@@ -165,4 +165,8 @@ def detect_walls_status_right(img_bgr_right, split_ratio):
         'wall_right': wall_right,
         'mean_right': mean_right,
         'img_bottom_right': img_bottom_right,
+        # No binary mask in this (non-color) detector -- the grayscale bottom
+        # strip IS the per-pixel signal mean_right is computed from, so it's
+        # the closest equivalent to ColorWallDetector's 'edges' mask.
+        'edges': gray_right,
     }

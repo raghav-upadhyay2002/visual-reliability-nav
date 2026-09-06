@@ -184,4 +184,5 @@ def detect_walls_status_right_color(img_bgr_right, wall_hue, split_ratio, frac_t
         'wall_right': wall_frac > frac_threshold,
         'mean_right': wall_frac,
         'img_bottom_right': img_bottom_right,
+        'edges': mask,
     }
