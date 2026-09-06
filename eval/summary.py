@@ -13,6 +13,8 @@ import json
 import os
 from pathlib import Path
 
+from maze_graph import shortest_path_length_m, compute_spl
+
 
 def load_done_trial_ids(summary_path: Path) -> dict:
     """Last line per trial_id wins, so --force reruns don't need history edits."""
@@ -66,6 +68,24 @@ def classify_trial(trial_id: str, raw_csv_path: Path, done_ids: dict, force: boo
     return "run"
 
 
+def _path_metrics(trial, last_row, outcome):
+    """(shortest_path_m, path_length_m, spl) via BFS over the maze's actual
+    wall graph -- straight-line distance would be wrong for a maze. None's
+    across the board if the row is missing the needed fields (older schema,
+    or a 'no_data'/'crashed_or_unknown' trial with no real last row) or the
+    world has no grid_size/cell_size customData (see maze_graph.py)."""
+    if last_row is None:
+        return None, None, None
+    try:
+        start_xy = (float(last_row["start_x"]), float(last_row["start_y"]))
+        target_xy = (float(last_row["target_x"]), float(last_row["target_y"]))
+        path_length_m = float(last_row["path_length_m"])
+    except (KeyError, ValueError, TypeError):
+        return None, None, None
+    shortest_m = shortest_path_length_m(trial.world_path, start_xy, target_xy)
+    return shortest_m, path_length_m, compute_spl(outcome, path_length_m, shortest_m)
+
+
 def build_summary_record(trial, run_name: str, raw_csv_path: Path, stdout_log_path: Path,
                           launch_result: dict) -> dict:
     last_row, num_log_rows = read_last_row(raw_csv_path)
@@ -79,6 +99,8 @@ def build_summary_record(trial, run_name: str, raw_csv_path: Path, stdout_log_pa
     else:
         outcome = "crashed_or_unknown"
 
+    shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
+
     return {
         "run_name": run_name,
         "trial_id": trial.trial_id,
@@ -90,6 +112,9 @@ def build_summary_record(trial, run_name: str, raw_csv_path: Path, stdout_log_pa
         "outcome": outcome,
         "sim_time_s": float(last_row["sim_time_s"]) if last_row else None,
         "dist_to_target": float(last_row["dist_to_target"]) if last_row else None,
+        "path_length_m": path_length_m,
+        "shortest_path_m": shortest_path_m,
+        "spl": spl,
         "num_log_rows": num_log_rows,
         "wall_clock_s": launch_result["wall_clock_s"],
         "timed_out": launch_result["timed_out"],
@@ -104,6 +129,8 @@ def build_recovered_record(trial, run_name: str, raw_csv_path: Path, stdout_log_
     """Same shape as build_summary_record, for a trial whose raw CSV already
     has a real outcome from a prior run -- no launch_result exists."""
     last_row, num_log_rows = read_last_row(raw_csv_path)
+    outcome = last_row["outcome"]
+    shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
     return {
         "run_name": run_name,
         "trial_id": trial.trial_id,
@@ -112,9 +139,12 @@ def build_recovered_record(trial, run_name: str, raw_csv_path: Path, stdout_log_
         "corruption_type": trial.corruption,
         "corruption_severity": trial.severity,
         "seed": trial.seed,
-        "outcome": last_row["outcome"],
+        "outcome": outcome,
         "sim_time_s": float(last_row["sim_time_s"]) if last_row else None,
         "dist_to_target": float(last_row["dist_to_target"]) if last_row else None,
+        "path_length_m": path_length_m,
+        "shortest_path_m": shortest_path_m,
+        "spl": spl,
         "num_log_rows": num_log_rows,
         "wall_clock_s": None,
         "timed_out": False,

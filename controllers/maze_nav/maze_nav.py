@@ -24,7 +24,7 @@ from navigation import decide_velocities
 from trial_logger import TrialLogger
 from spawn import randomize_spawn
 from world_meta import read_world_meta
-from corruption import apply_corruption, read_corruption_config
+from corruption import apply_corruption, read_corruption_config, random_occlusion_origin
 
 
 def main():
@@ -79,6 +79,9 @@ def main():
     # reproducible when set (e.g. by the eval driver); unset means a fresh
     # random spawn every launch.
     seed = os.environ.get('MAZE_NAV_SPAWN_SEED')
+    # Fixed for the whole trial (see corruption.random_occlusion_origin) --
+    # only matters when corruption_type == 'occlusion', harmless otherwise.
+    occlusion_origin = random_occlusion_origin(seed)
     spawned = randomize_spawn(self_node, target_node, seed=seed)
     if spawned is not None:
         start_xy, target_xy = spawned
@@ -151,10 +154,10 @@ def main():
         # a real degraded sensor would degrade every camera at once, not just
         # the one feeding a particular detector. No-op when corruption_type is
         # 'clean' (the default).
-        img_bgr_front = apply_corruption(get_camera_bgr(camera_front), corruption_type, corruption_severity)
+        img_bgr_front = apply_corruption(get_camera_bgr(camera_front), corruption_type, corruption_severity, occlusion_origin)
         # camera_left is enabled but not currently used for navigation logic below.
-        img_bgr_left = apply_corruption(get_camera_bgr(camera_left), corruption_type, corruption_severity)
-        img_bgr_right = apply_corruption(get_camera_bgr(camera_right), corruption_type, corruption_severity)
+        img_bgr_left = apply_corruption(get_camera_bgr(camera_left), corruption_type, corruption_severity, occlusion_origin)
+        img_bgr_right = apply_corruption(get_camera_bgr(camera_right), corruption_type, corruption_severity, occlusion_origin)
 
         # Periodically save the front/right frames actually seen by
         # perception (post-corruption) for the reliability dataset. Empty

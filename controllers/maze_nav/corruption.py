@@ -19,6 +19,7 @@ what the eval sweep this module supports is for.
 """
 
 import os
+import random
 
 import cv2
 import numpy as np
@@ -26,7 +27,8 @@ import numpy as np
 CORRUPTION_TYPES = [
     'clean',
     'low_illumination',
-    'blur',
+    'motion_blur',
+    'defocus_blur',
     'occlusion',
     'noise',
     'brightness_contrast',
@@ -50,31 +52,76 @@ def _low_illumination(img_bgr, severity):
     return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
 
-def _blur(img_bgr, severity):
-    """Gaussian blur -- simulates defocus/motion blur. Kernel size scales with severity."""
+def _defocus_blur(img_bgr, severity):
+    """Gaussian blur -- simulates out-of-focus optics (isotropic, no
+    directionality). Kernel size scales with severity."""
     ksize = [3, 5, 9, 13, 17][severity - 1]
     return cv2.GaussianBlur(img_bgr, (ksize, ksize), 0)
 
 
-def _occlusion(img_bgr, severity):
-    """Black out a corner patch -- simulates a lens smudge/sticker/dead sensor region.
+def _motion_blur(img_bgr, severity):
+    """Linear directional blur -- simulates camera/robot motion during
+    exposure (distinct from defocus: smears along one axis instead of
+    spreading isotropically). Fixed horizontal kernel -- the robot's dominant
+    motion in a maze corridor is forward translation, which reads as
+    horizontal smear in the front/right camera frames. Kernel length scales
+    with severity; same length values as _defocus_blur for a comparable
+    severity feel across the two blur types."""
+    ksize = [3, 5, 9, 13, 17][severity - 1]
+    kernel = np.zeros((ksize, ksize), dtype=np.float32)
+    kernel[ksize // 2, :] = 1.0 / ksize
+    return cv2.filter2D(img_bgr, -1, kernel)
 
-    Fixed top-left position (not randomized per frame) so it behaves like a
-    static physical defect for the whole trial, not per-frame flicker.
+
+def random_occlusion_origin(seed):
+    """Returns (x_frac, y_frac) in [0, 1) for the occlusion patch's top-left
+    corner -- computed once per trial (see maze_nav.py) from the same seed
+    that controls spawn randomization, so a given seed always reproduces the
+    same patch position. Salted with a distinct string so this doesn't draw
+    the same first values as spawn.randomize_spawn()'s own Random(seed).
+    seed=None (no MAZE_NAV_SPAWN_SEED set, e.g. an interactive run) falls
+    back to system randomness -- fine since those runs aren't part of the
+    reproducible eval dataset anyway.
+    """
+    rng = random.Random(f"{seed}_occlusion_origin")
+    return rng.random(), rng.random()
+
+
+def _occlusion(img_bgr, severity, origin=(0.0, 0.0)):
+    """Black out a patch -- simulates a lens smudge/sticker/dead sensor region.
+
+    `origin` (x_frac, y_frac) is fixed for the whole trial (see
+    random_occlusion_origin) rather than always the top-left corner, so the
+    vision system can't just learn to compensate for one fixed dead zone --
+    the position varies per trial/seed while severity (patch size) stays the
+    controlled, monotonic variable.
     """
     frac = [0.1, 0.2, 0.35, 0.5, 0.65][severity - 1]
     height, width = img_bgr.shape[:2]
     patch_h, patch_w = int(height * frac), int(width * frac)
+    max_y0, max_x0 = height - patch_h, width - patch_w
+    y0 = int(origin[1] * max_y0) if max_y0 > 0 else 0
+    x0 = int(origin[0] * max_x0) if max_x0 > 0 else 0
     out = img_bgr.copy()
-    out[0:patch_h, 0:patch_w] = 0
+    out[y0:y0 + patch_h, x0:x0 + patch_w] = 0
     return out
 
 
 def _noise(img_bgr, severity):
-    """Additive Gaussian pixel noise -- simulates sensor/readout noise."""
-    std = [10, 20, 35, 50, 70][severity - 1]
+    """Multiplicative (speckle) pixel noise -- proportional to pixel
+    intensity, matching RobustNav/ImageNet-C's "speckle noise" convention
+    (out = pixel * (1 + N(0, std)), not plain additive Gaussian). Matters
+    here specifically: this project's mazes are mostly flat, uniformly-lit
+    walls/floors at different brightness levels -- additive noise would look
+    identical everywhere, while speckle noise is visibly quieter on dark
+    surfaces and noisier on bright ones, the way real sensor shot noise
+    actually behaves. std values picked so severity 5 is comparably severe
+    to the old additive version's top level, not yet validated against
+    detector behavior."""
+    std = [0.06, 0.12, 0.2, 0.3, 0.45][severity - 1]
     noise = np.random.normal(0, std, img_bgr.shape)
-    return np.clip(img_bgr.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    out = img_bgr.astype(np.float32) * (1 + noise)
+    return np.clip(out, 0, 255).astype(np.uint8)
 
 
 def _brightness_contrast(img_bgr, severity):
@@ -113,7 +160,8 @@ def _reduced_fov(img_bgr, severity):
 
 _CORRUPTIONS = {
     'low_illumination': _low_illumination,
-    'blur': _blur,
+    'motion_blur': _motion_blur,
+    'defocus_blur': _defocus_blur,
     'occlusion': _occlusion,
     'noise': _noise,
     'brightness_contrast': _brightness_contrast,
@@ -121,15 +169,19 @@ _CORRUPTIONS = {
 }
 
 
-def apply_corruption(img_bgr, corruption_type, severity):
+def apply_corruption(img_bgr, corruption_type, severity, occlusion_origin=(0.0, 0.0)):
     """Apply one named corruption at one severity level (1-5) to a BGR frame.
-    'clean' (or None) returns the frame unchanged."""
+    'clean' (or None) returns the frame unchanged. occlusion_origin (see
+    random_occlusion_origin) only affects corruption_type == 'occlusion';
+    ignored for every other type."""
     if corruption_type is None or corruption_type == 'clean':
         return img_bgr
     if corruption_type not in _CORRUPTIONS:
         raise ValueError(f"unknown corruption type: {corruption_type!r} (expected one of {CORRUPTION_TYPES})")
     if not (MIN_SEVERITY <= severity <= MAX_SEVERITY):
         raise ValueError(f"severity must be {MIN_SEVERITY}-{MAX_SEVERITY}, got {severity}")
+    if corruption_type == 'occlusion':
+        return _occlusion(img_bgr, severity, occlusion_origin)
     return _CORRUPTIONS[corruption_type](img_bgr, severity)
 
 
