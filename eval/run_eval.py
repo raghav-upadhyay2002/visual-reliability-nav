@@ -171,8 +171,9 @@ def main():
 
     counts = {"skip": 0, "recover": 0, "run": 0}
     launched = 0
+    total = len(trials)
 
-    for trial in trials:
+    for i, trial in enumerate(trials, 1):
         trial_csv_path = trials_dir / f"{trial.trial_id}.csv"
         action = classify_trial(trial.trial_id, trial_csv_path, done_ids, args.force)
 
@@ -185,6 +186,7 @@ def main():
             continue
 
         stdout_log_path = logs_dir / f"{trial.trial_id}.stdout.log"
+        label = f"[{i}/{total}] {trial.world_stem} | {trial.corruption} sev{trial.severity or 'na'} | seed{trial.seed}"
 
         if action == "skip":
             continue
@@ -192,12 +194,17 @@ def main():
         if action == "recover":
             record = build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path)
             append_summary(summary_path, record)
-            print(f"[recover] {trial.trial_id} -> {record['outcome']}")
+            print(f"{label} -> recovered: {record['outcome']}")
             continue
 
-        # action == "run"
+        # action == "run" -- ticks (~1/s, see webots_launch.launch_trial) redraw
+        # this single line in place instead of printing Webots' own console
+        # output (already captured separately in stdout_log_path).
+        def on_tick(elapsed_s, timeout_s, label=label):
+            print(f"\r{label} | {elapsed_s:6.1f}s / {timeout_s:.0f}s elapsed "
+                  f"({timeout_s - elapsed_s:6.1f}s left)     ", end="", flush=True)
+
         env = build_env(trial, trial_csv_path)
-        print(f"[run]     {trial.trial_id} ...")
         result = launch_trial(
             world_path=trial.world_path,
             env=env,
@@ -205,11 +212,13 @@ def main():
             stdout_log_path=stdout_log_path,
             webots_bin=args.webots_bin,
             repo_root=REPO_ROOT,
+            on_tick=on_tick,
         )
         record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result)
         append_summary(summary_path, record)
         launched += 1
-        print(f"          -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)")
+        print(f"\r{label} -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)"
+              + " " * 20)
 
     print(f"\n{'Dry run -- ' if args.dry_run else ''}"
           f"skip={counts['skip']}  recover={counts['recover']}  run={counts['run']}"

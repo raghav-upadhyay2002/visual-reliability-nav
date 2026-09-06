@@ -34,10 +34,18 @@ def _force_kill_tree(pid: int) -> None:
 
 
 def launch_trial(world_path: Path, env: dict, timeout_s: float, stdout_log_path: Path,
-                  webots_bin: str = WEBOTS_BIN_DEFAULT, repo_root: Path = None) -> dict:
+                  webots_bin: str = WEBOTS_BIN_DEFAULT, repo_root: Path = None,
+                  on_tick=None, tick_interval_s: float = 1.0) -> dict:
     """Run one Webots trial to completion or until timeout_s wall-clock seconds
     elapse, whichever comes first. Always returns with the process confirmed
     dead (or already exited normally) -- never leaves a lingering webots-bin.exe.
+
+    Polls in tick_interval_s slices (instead of one single blocking wait)
+    purely so on_tick(elapsed_s, timeout_s), if given, can be called
+    periodically for a live progress display -- this changes nothing about
+    when/whether the trial is killed, only how often control returns here to
+    report progress. Every exit path (normal completion, full timeout, or any
+    exception) still goes through the same guaranteed-kill handling as before.
 
     Returns a dict: {timed_out, return_code, wall_clock_s}.
     """
@@ -66,13 +74,22 @@ def launch_trial(world_path: Path, env: dict, timeout_s: float, stdout_log_path:
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
         try:
-            return_code = proc.wait(timeout=timeout_s)
-            return {
-                "timed_out": False,
-                "return_code": return_code,
-                "wall_clock_s": time.monotonic() - start,
-            }
-        except subprocess.TimeoutExpired:
+            while True:
+                elapsed = time.monotonic() - start
+                remaining = timeout_s - elapsed
+                if remaining <= 0:
+                    break  # full timeout elapsed -- fall through to the kill logic below
+                try:
+                    return_code = proc.wait(timeout=min(tick_interval_s, remaining))
+                    return {
+                        "timed_out": False,
+                        "return_code": return_code,
+                        "wall_clock_s": time.monotonic() - start,
+                    }
+                except subprocess.TimeoutExpired:
+                    if on_tick:
+                        on_tick(time.monotonic() - start, timeout_s)
+
             _force_kill_tree(proc.pid)
             try:
                 proc.wait(timeout=KILL_REAP_TIMEOUT_S)
@@ -84,8 +101,8 @@ def launch_trial(world_path: Path, env: dict, timeout_s: float, stdout_log_path:
                 "wall_clock_s": time.monotonic() - start,
             }
         except BaseException:
-            # Ctrl+C or any other unexpected failure while waiting -- never
-            # leave the child running.
+            # Ctrl+C, an exception raised from on_tick, or any other
+            # unexpected failure while waiting -- never leave the child running.
             _force_kill_tree(proc.pid)
             try:
                 proc.wait(timeout=KILL_REAP_TIMEOUT_S)
