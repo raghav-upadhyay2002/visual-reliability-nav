@@ -1,9 +1,10 @@
 __pycache__/
 *.pyc
 
-# Per-run navigation logs (see controllers/maze_nav/trial_logger.py)
-run_log_*.csv
+# Standalone/interactive Webots runs (see controllers/maze_nav/trial_logger.py) --
+# not launched via eval/run_eval.py, which uses eval/results/ instead
+manual_runs/
 
-# Eval pipeline output (see eval/run_eval.py) -- raw per-trial CSVs, stdout
-# logs, and summaries, all regenerable by re-running the sweep
+# Eval pipeline output (see eval/run_eval.py) -- per-trial CSVs, images,
+# stdout logs, and summaries, all regenerable by re-running the sweep
 eval/results/

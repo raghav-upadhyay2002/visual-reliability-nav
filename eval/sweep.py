@@ -28,8 +28,13 @@ class Trial:
 
     @property
     def trial_id(self) -> str:
-        sev = "na" if self.severity is None else f"s{self.severity}"
-        return f"{self.world_stem}__{self.corruption}__{sev}__seed{self.seed}"
+        """Hyphen-separated fields (not underscore) so a multi-word field
+        like 'low_illumination' doesn't visually blend into the separators;
+        'sev{N}' (not 's{N}') to match 'seed{N}''s spelled-out style instead
+        of two different single-letter/spelled-out conventions side by side.
+        e.g. train_maze_10-low_illumination-sev3-seed0."""
+        sev = "na" if self.severity is None else f"sev{self.severity}"
+        return f"{self.world_stem}-{self.corruption}-{sev}-seed{self.seed}"
 
 
 def classify_world_set(world_path: Path, repo_root: Path) -> str:

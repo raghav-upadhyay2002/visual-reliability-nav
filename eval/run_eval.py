@@ -78,10 +78,10 @@ def resolve_seeds(args) -> list[str]:
     return [str(args.seed_start + i) for i in range(args.num_seeds)]
 
 
-def build_env(trial, raw_csv_path: Path) -> dict:
+def build_env(trial, trial_csv_path: Path) -> dict:
     env = os.environ.copy()
-    env["MAZE_NAV_LOG_DIR"] = str(raw_csv_path.parent)
-    env["MAZE_NAV_LOG_NAME"] = raw_csv_path.name
+    env["MAZE_NAV_LOG_DIR"] = str(trial_csv_path.parent)
+    env["MAZE_NAV_LOG_NAME"] = trial_csv_path.name
     env["MAZE_NAV_SPAWN_SEED"] = trial.seed
     env["MAZE_NAV_AUTO_QUIT"] = "1"
     env["MAZE_NAV_CORRUPTION"] = trial.corruption
@@ -147,7 +147,7 @@ def main():
 
     run_name = args.run_name or ("eval_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))
     run_dir = args.output_dir / run_name
-    raw_dir = run_dir / "raw"
+    trials_dir = run_dir / "trials"
     logs_dir = run_dir / "logs"
     summary_path = run_dir / "summary.jsonl"
 
@@ -166,15 +166,15 @@ def main():
                 print("Pass --allow-running-webots to bypass this check.", file=sys.stderr)
                 sys.exit(1)
 
-        raw_dir.mkdir(parents=True, exist_ok=True)
+        trials_dir.mkdir(parents=True, exist_ok=True)
         logs_dir.mkdir(parents=True, exist_ok=True)
 
     counts = {"skip": 0, "recover": 0, "run": 0}
     launched = 0
 
     for trial in trials:
-        raw_csv_path = raw_dir / f"{trial.trial_id}.csv"
-        action = classify_trial(trial.trial_id, raw_csv_path, done_ids, args.force)
+        trial_csv_path = trials_dir / f"{trial.trial_id}.csv"
+        action = classify_trial(trial.trial_id, trial_csv_path, done_ids, args.force)
 
         if action == "run" and args.max_trials is not None and launched >= args.max_trials:
             continue  # leave unrecorded -- picked up again on the next invocation
@@ -190,13 +190,13 @@ def main():
             continue
 
         if action == "recover":
-            record = build_recovered_record(trial, run_name, raw_csv_path, stdout_log_path)
+            record = build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path)
             append_summary(summary_path, record)
             print(f"[recover] {trial.trial_id} -> {record['outcome']}")
             continue
 
         # action == "run"
-        env = build_env(trial, raw_csv_path)
+        env = build_env(trial, trial_csv_path)
         print(f"[run]     {trial.trial_id} ...")
         result = launch_trial(
             world_path=trial.world_path,
@@ -206,7 +206,7 @@ def main():
             webots_bin=args.webots_bin,
             repo_root=REPO_ROOT,
         )
-        record = build_summary_record(trial, run_name, raw_csv_path, stdout_log_path, result)
+        record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result)
         append_summary(summary_path, record)
         launched += 1
         print(f"          -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)")

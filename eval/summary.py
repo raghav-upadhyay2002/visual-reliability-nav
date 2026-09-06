@@ -48,22 +48,22 @@ def read_last_row(csv_path: Path):
     return rows[-1], len(rows)
 
 
-def classify_trial(trial_id: str, raw_csv_path: Path, done_ids: dict, force: bool) -> str:
+def classify_trial(trial_id: str, trial_csv_path: Path, done_ids: dict, force: bool) -> str:
     """Returns 'skip' (already in the summary), 'recover' (an orphaned raw CSV
     already has a real outcome -- backfill a summary line without rerunning),
     or 'run'."""
     if trial_id in done_ids and not force:
         return "skip"
 
-    if raw_csv_path.exists() and not force:
-        last_row, _ = read_last_row(raw_csv_path)
+    if trial_csv_path.exists() and not force:
+        last_row, _ = read_last_row(trial_csv_path)
         if last_row is not None and last_row.get("outcome"):
             return "recover"
         # Ambiguous orphan: crashed mid-trial, or was killed for timeout on a
         # prior invocation before its summary line was written. Preserve for
         # postmortem rather than silently overwriting, then run fresh.
         if last_row is not None:
-            raw_csv_path.rename(raw_csv_path.with_suffix(raw_csv_path.suffix + ".orphan"))
+            trial_csv_path.rename(trial_csv_path.with_suffix(trial_csv_path.suffix + ".orphan"))
 
     return "run"
 
@@ -86,9 +86,9 @@ def _path_metrics(trial, last_row, outcome):
     return shortest_m, path_length_m, compute_spl(outcome, path_length_m, shortest_m)
 
 
-def build_summary_record(trial, run_name: str, raw_csv_path: Path, stdout_log_path: Path,
+def build_summary_record(trial, run_name: str, trial_csv_path: Path, stdout_log_path: Path,
                           launch_result: dict) -> dict:
-    last_row, num_log_rows = read_last_row(raw_csv_path)
+    last_row, num_log_rows = read_last_row(trial_csv_path)
 
     if launch_result["timed_out"]:
         outcome = "timeout"
@@ -119,16 +119,16 @@ def build_summary_record(trial, run_name: str, raw_csv_path: Path, stdout_log_pa
         "wall_clock_s": launch_result["wall_clock_s"],
         "timed_out": launch_result["timed_out"],
         "return_code": launch_result["return_code"],
-        "raw_csv_path": str(raw_csv_path),
+        "trial_csv_path": str(trial_csv_path),
         "stdout_log_path": str(stdout_log_path),
         "timestamp": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
     }
 
 
-def build_recovered_record(trial, run_name: str, raw_csv_path: Path, stdout_log_path: Path) -> dict:
+def build_recovered_record(trial, run_name: str, trial_csv_path: Path, stdout_log_path: Path) -> dict:
     """Same shape as build_summary_record, for a trial whose raw CSV already
     has a real outcome from a prior run -- no launch_result exists."""
-    last_row, num_log_rows = read_last_row(raw_csv_path)
+    last_row, num_log_rows = read_last_row(trial_csv_path)
     outcome = last_row["outcome"]
     shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
     return {
@@ -149,7 +149,7 @@ def build_recovered_record(trial, run_name: str, raw_csv_path: Path, stdout_log_
         "wall_clock_s": None,
         "timed_out": False,
         "return_code": None,
-        "raw_csv_path": str(raw_csv_path),
+        "trial_csv_path": str(trial_csv_path),
         "stdout_log_path": str(stdout_log_path),
         "timestamp": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
         "recovered": True,

@@ -62,14 +62,19 @@ def _defocus_blur(img_bgr, severity):
 def _motion_blur(img_bgr, severity):
     """Linear directional blur -- simulates camera/robot motion during
     exposure (distinct from defocus: smears along one axis instead of
-    spreading isotropically). Fixed horizontal kernel -- the robot's dominant
-    motion in a maze corridor is forward translation, which reads as
-    horizontal smear in the front/right camera frames. Kernel length scales
-    with severity; same length values as _defocus_blur for a comparable
-    severity feel across the two blur types."""
+    spreading isotropically). Diagonal kernel, NOT horizontal -- a purely
+    horizontal kernel only mixes pixels within the same row, so it cannot
+    blur a horizontal edge at all (every pixel in that row is already
+    uniform on each side of it). This camera's dominant feature is exactly
+    that: a horizontal wall/floor boundary line (the pitched-down mount
+    angle). Verified empirically: a horizontal kernel left wall-density
+    readings flat (~0.0006 shift) across all 5 severities, while a diagonal
+    kernel (below) shows a clear monotonic trend comparable to
+    _defocus_blur's. Kernel length scales with severity; same length values
+    as _defocus_blur for a comparable severity feel across the two blur
+    types."""
     ksize = [3, 5, 9, 13, 17][severity - 1]
-    kernel = np.zeros((ksize, ksize), dtype=np.float32)
-    kernel[ksize // 2, :] = 1.0 / ksize
+    kernel = np.eye(ksize, dtype=np.float32) / ksize
     return cv2.filter2D(img_bgr, -1, kernel)
 
 

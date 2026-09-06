@@ -8,6 +8,13 @@ import csv
 import datetime
 import os
 
+# repo_root/manual_runs -- default destination for a standalone/interactive
+# Webots run (no MAZE_NAV_LOG_DIR, i.e. not launched by eval/run_eval.py,
+# which always sets its own). Keeps manual debug output out of the
+# controller's own source folder, parallel to eval/results/ for sweep output.
+_CONTROLLER_DIR = os.path.dirname(os.path.abspath(__file__))
+_DEFAULT_MANUAL_LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(_CONTROLLER_DIR)), 'manual_runs')
+
 LOG_HEADER = [
     'sim_time_s',
     'wall_ahead', 'wall_left', 'wall_front_right', 'wall_right',
@@ -56,15 +63,21 @@ LOG_HEADER = [
 
 class TrialLogger:
     def __init__(self):
-        log_dir = os.environ.get('MAZE_NAV_LOG_DIR', os.path.dirname(os.path.abspath(__file__)))
+        log_dir = os.environ.get('MAZE_NAV_LOG_DIR', _DEFAULT_MANUAL_LOG_DIR)
+        # 'manual-<timestamp>' for a standalone/interactive Webots run (no
+        # MAZE_NAV_LOG_NAME -- i.e. not launched by eval/run_eval.py), styled
+        # to match the eval sweep's own hyphen-separated trial_id naming
+        # (e.g. train_maze_10-occlusion-sev3-seed0) instead of the previous,
+        # unrelated-looking 'run_log_<timestamp>' scheme.
         log_name = os.environ.get(
             'MAZE_NAV_LOG_NAME',
-            'run_log_' + datetime.datetime.now().strftime('%Y%m%d_%H%M%S') + '.csv',
+            'manual-' + datetime.datetime.now().strftime('%Y%m%d_%H%M%S') + '.csv',
         )
+        os.makedirs(log_dir, exist_ok=True)
         self.path = os.path.join(log_dir, log_name)
 
         # Sampled camera frames live in a subfolder named after this trial's
-        # CSV, e.g. <log_dir>/images/run_log_20260905_120000/ -- keeps images
+        # CSV, e.g. <log_dir>/images/manual-20260905_120000/ -- keeps images
         # colocated with (and identifiable from) the CSV that references them.
         trial_stem = os.path.splitext(log_name)[0]
         self.image_dir = os.path.join(log_dir, 'images', trial_stem)
@@ -77,10 +90,12 @@ class TrialLogger:
 
     def image_path_for(self, camera_name, sim_time_s):
         """Returns (absolute_path, path_relative_to_the_csv) for a sampled
-        frame. Filenames are millisecond-timestamp based -- sortable and
-        unique for any IMAGE_SAMPLE_INTERVAL_S that doesn't sub-step the
-        control loop."""
-        filename = f"t{round(sim_time_s * 1000):08d}_{camera_name}.png"
+        frame. Filename shows sim-time directly in seconds (matching the
+        CSV's own sim_time_s column, not an unlabeled millisecond count that
+        needs converting to compare against it) -- fixed-width zero-padded
+        (up to 9999.999s, well past any real trial length) so filenames still
+        sort correctly as plain strings."""
+        filename = f"t{sim_time_s:08.3f}s_{camera_name}.png"
         return os.path.join(self.image_dir, filename), os.path.join(self._image_dir_rel, filename)
 
     def log_row(self, row):
