@@ -58,6 +58,22 @@ LOG_HEADER = [
     # samples. These are the post-corruption images actually seen by the
     # vision detectors, not clean ground truth.
     'front_image_path', 'right_image_path',
+    # Research-only ground truth: the SAME detectors run on the pre-corruption
+    # frame, via a SEPARATE detector instance (own debounce/hold state) so
+    # this never influences the real, corrupted-driven detector that actually
+    # steers the robot. Turns every row into a direct "how much did corruption
+    # change perception/decision" label, instead of only knowing whether the
+    # whole trial eventually failed. Identical to 'clean' condition when
+    # corruption_type == 'clean' (both pipelines see the same frame).
+    'wall_ahead_clean', 'wall_left_clean', 'wall_front_right_clean', 'wall_right_clean',
+    'left_density_clean', 'center_density_clean', 'right_density_clean', 'mean_right_clean',
+    'target_visible_clean', 'target_direction_clean',
+    'left_velocity_clean', 'right_velocity_clean',
+    # Real wall-clock compute time (milliseconds) for the actual (corrupted-
+    # driven) vision+decision pipeline this step -- NOT simulated time, and
+    # NOT including the *_clean research-only computation above (a deployed
+    # system wouldn't run that). For the eventual Runtime/FPS metric.
+    'decision_latency_ms',
 ]
 
 

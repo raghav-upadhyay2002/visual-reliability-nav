@@ -9,6 +9,7 @@ never feeds back into the navigation decisions themselves.
 
 import math
 import os
+import time
 
 from controller import Supervisor
 import cv2
@@ -109,6 +110,14 @@ def main():
     else:
         wall_detector = WallDetector()
 
+    # Separate instance (own debounce/hold counters) fed the pre-corruption
+    # frame each step, purely for logging -- see trial_logger.LOG_HEADER's
+    # '*_clean' columns. Must NOT be the same object as wall_detector: sharing
+    # one instance across both the clean and corrupted frames would let each
+    # frame's clean-image read reset/advance the real detector's debounce
+    # state, silently changing the actual navigation behavior.
+    wall_detector_clean = ColorWallDetector(world_meta['wall_color']) if use_color_detection else WallDetector()
+
     # Cumulative path length (eval-only, for the SPL/"path length to reach
     # target" metric) -- Euclidean distance summed frame-to-frame from spawn.
     path_length_m = 0.0
@@ -150,27 +159,27 @@ def main():
         outcome = "success" if dist_to_target < TARGET_RADIUS else \
                   "collided" if collided else None
 
+        # Captured once, before corruption, so the '*_clean' logging columns
+        # below can compare against the exact same frame the real (corrupted)
+        # pipeline saw -- not some other, later frame.
+        img_bgr_front_clean = get_camera_bgr(camera_front)
+        img_bgr_right_clean = get_camera_bgr(camera_right)
+
+        # Timed block = the real, deployed-system pipeline only (corruption +
+        # both detectors + target detection + the actuated decision) -- for
+        # the eventual Runtime/FPS metric. Excludes the '*_clean' research-
+        # only computation further below, which a real deployed system
+        # wouldn't run at all.
+        _decision_start = time.perf_counter()
+
         # Corrupt all three frames identically before any detector sees them --
         # a real degraded sensor would degrade every camera at once, not just
         # the one feeding a particular detector. No-op when corruption_type is
         # 'clean' (the default).
-        img_bgr_front = apply_corruption(get_camera_bgr(camera_front), corruption_type, corruption_severity, occlusion_origin)
+        img_bgr_front = apply_corruption(img_bgr_front_clean, corruption_type, corruption_severity, occlusion_origin)
         # camera_left is enabled but not currently used for navigation logic below.
         img_bgr_left = apply_corruption(get_camera_bgr(camera_left), corruption_type, corruption_severity, occlusion_origin)
-        img_bgr_right = apply_corruption(get_camera_bgr(camera_right), corruption_type, corruption_severity, occlusion_origin)
-
-        # Periodically save the front/right frames actually seen by
-        # perception (post-corruption) for the reliability dataset. Empty
-        # path strings on non-sampled rows (see LOG_HEADER).
-        sim_time_now = robot.getTime()
-        front_image_path = ''
-        right_image_path = ''
-        if sim_time_now >= next_image_time:
-            next_image_time = sim_time_now + IMAGE_SAMPLE_INTERVAL_S
-            front_abs, front_image_path = logger.image_path_for('front', sim_time_now)
-            right_abs, right_image_path = logger.image_path_for('right', sim_time_now)
-            cv2.imwrite(front_abs, cv2.resize(img_bgr_front, IMAGE_SAVE_SIZE))
-            cv2.imwrite(right_abs, cv2.resize(img_bgr_right, IMAGE_SAVE_SIZE))
+        img_bgr_right = apply_corruption(img_bgr_right_clean, corruption_type, corruption_severity, occlusion_origin)
 
         # Front camera drives wall-ahead/wall-left detection; right camera
         # drives wall-right detection.
@@ -195,8 +204,41 @@ def main():
         left_velocity, right_velocity = decide_velocities(
             wall_status, wall_status_right, target_visible, target_direction
         )
+        decision_latency_ms = (time.perf_counter() - _decision_start) * 1000.0
+
         left_motor.setVelocity(left_velocity)
         right_motor.setVelocity(right_velocity)
+
+        # Research-only: same detectors, same instant, but the pre-corruption
+        # frame through a SEPARATE detector instance (see wall_detector_clean
+        # above) and never actuated -- see trial_logger.LOG_HEADER. Not timed
+        # (excluded from decision_latency_ms): a deployed system wouldn't run
+        # this at all, it only exists to label how much corruption changed
+        # perception/the decision at this exact frame.
+        wall_status_clean = wall_detector_clean.update(img_bgr_front_clean)
+        if use_color_detection:
+            wall_status_right_clean = detect_walls_status_right_color(
+                img_bgr_right_clean, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
+            )
+        else:
+            wall_status_right_clean = detect_walls_status_right(img_bgr_right_clean, split_ratio=RIGHT_CAMERA_SPLIT_RATIO)
+        target_visible_clean, target_direction_clean, _ = detect_target(img_bgr_front_clean)
+        left_velocity_clean, right_velocity_clean = decide_velocities(
+            wall_status_clean, wall_status_right_clean, target_visible_clean, target_direction_clean
+        )
+
+        # Periodically save the front/right frames actually seen by
+        # perception (post-corruption) for the reliability dataset. Empty
+        # path strings on non-sampled rows (see LOG_HEADER).
+        sim_time_now = robot.getTime()
+        front_image_path = ''
+        right_image_path = ''
+        if sim_time_now >= next_image_time:
+            next_image_time = sim_time_now + IMAGE_SAMPLE_INTERVAL_S
+            front_abs, front_image_path = logger.image_path_for('front', sim_time_now)
+            right_abs, right_image_path = logger.image_path_for('right', sim_time_now)
+            cv2.imwrite(front_abs, cv2.resize(img_bgr_front, IMAGE_SAVE_SIZE))
+            cv2.imwrite(right_abs, cv2.resize(img_bgr_right, IMAGE_SAVE_SIZE))
 
         logger.log_row([
             round(robot.getTime(), 3),
@@ -214,6 +256,13 @@ def main():
             *[round(v, 1) for v in ps_values],
             round(path_length_m, 4),
             front_image_path, right_image_path,
+            wall_status_clean['wall_ahead'], wall_status_clean['wall_left'], wall_status_clean['wall_front_right'],
+            wall_status_right_clean['wall_right'],
+            round(wall_status_clean['left_density'], 5), round(wall_status_clean['center_density'], 5),
+            round(wall_status_clean['right_density'], 5), round(wall_status_right_clean['mean_right'], 3),
+            target_visible_clean, target_direction_clean,
+            left_velocity_clean, right_velocity_clean,
+            round(decision_latency_ms, 4),
         ])
 
         # Visualize the Canny edge map used for the wall density calculation.

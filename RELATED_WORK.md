@@ -64,3 +64,95 @@ corruptions applied only at test time, never during training.
 3. ~~Optionally split `blur` into separate motion-blur and defocus-blur
    variants~~ -- done: `motion_blur` (directional) and `defocus_blur`
    (isotropic) are now separate corruption types, verified visually distinct.
+
+## Related Work: Reliability / Uncertainty-Aware Visual Navigation
+
+Reviewed to inform the design of checklist item #4 (the ACT / RE-OBSERVE /
+ESCALATE reliability component) and item #5's evaluation metrics (AUROC/AUPRC,
+risk-coverage curve). RobustNav (above) benchmarks *how much* corruption hurts
+a policy; this literature is about *predicting, per-decision, whether the
+current observation is trustworthy* -- the actual research question in the
+advisor's plan.
+
+## Closest direct match: Competence-Aware Path Planning via Introspective Perception
+
+Rabiee & Biswas, "Competence-Aware Path Planning via Introspective
+Perception" (arXiv:2109.13974). This is close to a blueprint for our exact
+reliability component:
+- **Introspective perception**: instead of trusting every perception output
+  equally, the robot monitors its own intermediate representations to detect
+  when perception is degraded (poor lighting, ambiguous features, motion
+  blur -- the same corruption families we're studying).
+- **Competence predictor**: a model trained to estimate the probability of
+  navigation failure *before* it happens, from perception-pipeline features.
+- **Three-way decision framework**: normal operation (confidence high) ->
+  recovery (confidence low: corrective action / request more information) ->
+  model escalation (introspection reveals a fundamental perceptual
+  limitation: invoke a stronger/specialized model). This maps almost exactly
+  onto ACT / RE-OBSERVE-RECOVER / ESCALATE from the advisor's plan.
+
+## Failure prediction with statistical guarantees (vision-only, no privileged info)
+
+Farid, Majumdar et al., "Failure Prediction with Statistical Guarantees for
+Vision-Based Robot Control" (arXiv:2202.05894). Directly relevant to how we'd
+build and evaluate our own predictor:
+- Trains a failure predictor as a safety layer on top of a black-box control
+  policy, using **raw sensor observations only** (stacked depth images for a
+  drone, RGB-D for grasping) -- no ground-truth/privileged state, matching
+  our own vision-only constraint exactly.
+- Provides **PAC-Bayes bounds** (not conformal prediction) on failure
+  prediction error that hold with high probability over training datasets,
+  specifically handling the practical problem that failures are rare events.
+- Evaluates via **False-Negative Rate vs. False-Positive Rate tradeoff
+  curves** -- structurally the same idea as the risk-coverage curve on our
+  own evaluation list (trading missed failures against unnecessary
+  stops/escalations), and a concrete precedent for why AUROC/AUPRC are the
+  right metrics to report rather than a single threshold's accuracy.
+
+## Conformal prediction / risk control for navigation safety
+
+A family of recent methods (Conformal Risk Control, conformalized MPC with
+OOD-adaptive safe fallback controllers, conformal uncertainty handling for
+crowd navigation) use **conformal prediction** to calibrate uncertainty
+estimates into statistical safety guarantees without assuming a parametric
+error distribution, including online/adaptive versions that update as new
+errors arrive. Relevant as an alternative (distribution-free) route to the
+same statistical-guarantee goal the PAC-Bayes paper above pursues -- worth
+keeping in mind if the eventual reliability predictor needs a calibrated
+"safe to act" threshold rather than a raw uncertainty score.
+
+## Model cascades / learning-to-defer / selective prediction
+
+General ML framing directly matching the advisor's "lightweight model most of
+the time, stronger model only when needed" design: in a **model cascade**,
+easy cases are resolved by an early, cheap model and only hard/uncertain
+cases escalate to a later, more expensive one. **Selective prediction**
+formalizes "act confidently or abstain"; **learning-to-defer** extends this to
+"abstain to what" (a human, or in our case a stronger perception model).
+This is the general-ML vocabulary for exactly the ACT/ESCALATE split in the
+advisor's plan, and for the "percentage of frames requiring the stronger
+model" metric already on the evaluation list.
+
+## How this shapes our reliability-component design
+
+1. **Predictor input must stay vision-only** (per Farid et al. and our own
+   constraint) -- feed it perception-pipeline features (wall densities,
+   cross-camera/clean-vs-corrupted divergence -- see the `*_clean` columns
+   added to `trial_logger.py` this session), never ground-truth corruption
+   type/severity, which won't exist at deployment.
+2. **Frame this first as failure prediction / selective prediction**, not the
+   full 3-way system -- matches both the advisor's explicit instruction
+   ("first determine whether we can reliably predict when the current visual
+   navigation decision is likely to fail") and how the closest prior work
+   (Rabiee & Biswas) actually built theirs: competence estimation first,
+   3-way policy second.
+3. **Report FNR/FPR tradeoff (risk-coverage curve) and AUROC/AUPRC**, not
+   just point accuracy -- directly precedented by Farid et al., and already
+   on the advisor's evaluation list.
+4. **The `*_clean` vs. corrupted perception columns** (added this session,
+   see below) are exactly the kind of dense, per-frame introspective signal
+   Rabiee & Biswas's competence predictor learns from -- we get it for free
+   from the corruption pipeline instead of needing a learned intermediate
+   representation.
+
+Sources: [Failure Prediction with Statistical Guarantees for Vision-Based Robot Control](https://arxiv.org/html/2202.05894.pdf) - [Competence-Aware Path Planning via Introspective Perception](https://arxiv.org/pdf/2109.13974) - [GroundControl: Anticipating Navigation Failures in Vision-Language Agents](https://arxiv.org/html/2606.20479) - [Towards Generalizable Safety in Crowd Navigation via Conformal Uncertainty Handling](https://arxiv.org/html/2508.05634) - [Safe Probabilistic Planning for Human-Robot Interaction using Conformal Risk Control](https://arxiv.org/html/2603.10392v1) - [Safe, Out-of-Distribution-Adaptive MPC with Conformalized Neural Network Ensembles](https://arxiv.org/pdf/2406.02436)
