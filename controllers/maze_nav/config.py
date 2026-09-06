@@ -91,6 +91,17 @@ WHEEL_SPEED = 5.0
 # above, not yet confirmed against a real run.
 WALL_FOLLOW_CURVE_FACTOR = 0.85
 
+# Reliability dataset image sampling (see trial_logger.py / maze_nav.py).
+# Saves the front/right camera frames actually seen by perception (i.e.
+# post-corruption) periodically alongside the per-step CSV, so failure
+# analysis and a future learned-CNN baseline have real images to work from.
+# Every frame would be tens of GB across a full eval sweep (a single 300s-cap
+# trial can run 20k+ steps); downsized+PNG (not JPEG) keeps the dataset a
+# manageable size without JPEG's own compression artifacts confounding the
+# synthetic corruption being studied (see corruption.py).
+IMAGE_SAMPLE_INTERVAL_S = 0.5
+IMAGE_SAVE_SIZE = (128, 96)  # (width, height), passed straight to cv2.resize
+
 # Spawn randomization (see spawn.py). Resting heights match the E-puck/Ball
 # proto geometry -- constant across every world regardless of grid/cell size
 # (see tools/generate_maze_world.py's module docstring for the derivation).

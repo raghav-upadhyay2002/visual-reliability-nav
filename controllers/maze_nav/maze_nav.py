@@ -13,7 +13,10 @@ import os
 from controller import Supervisor
 import cv2
 
-from config import TARGET_RADIUS, COLLISION_THRESHOLD, RIGHT_CAMERA_SPLIT_RATIO
+from config import (
+    TARGET_RADIUS, COLLISION_THRESHOLD, RIGHT_CAMERA_SPLIT_RATIO,
+    IMAGE_SAMPLE_INTERVAL_S, IMAGE_SAVE_SIZE,
+)
 from camera_utils import get_camera_bgr
 from vision import detect_target, detect_walls_status_right, WallDetector
 from vision_color import ColorWallDetector, detect_walls_status_right_color
@@ -103,6 +106,16 @@ def main():
     else:
         wall_detector = WallDetector()
 
+    # Cumulative path length (eval-only, for the SPL/"path length to reach
+    # target" metric) -- Euclidean distance summed frame-to-frame from spawn.
+    path_length_m = 0.0
+    prev_xy = start_xy
+    # Next sim-time at which to sample+save a camera frame pair (see
+    # IMAGE_SAMPLE_INTERVAL_S in config.py). 32ms control steps are far finer
+    # than the 0.5s sampling interval, so a plain threshold check (not a
+    # while-loop) never misses/double-fires a sample.
+    next_image_time = 0.0
+
     # Main control loop.
     while robot.step(timestep) != -1:
         # Debugging-only ground truth (see trial_logger.LOG_HEADER) -- never
@@ -115,6 +128,9 @@ def main():
         dist_to_target = math.dist(robot_xy, target_pos[:2])
         ps_values = [s.getValue() for s in ps_sensors]
         collided = any(v > COLLISION_THRESHOLD for v in ps_values)
+
+        path_length_m += math.dist(prev_xy, robot_xy)
+        prev_xy = robot_xy
 
         # TEMP diagnostic: COLLISION_THRESHOLD=80 was an untuned guess (no
         # documented lookup table for this proto) -- print raw values every
@@ -139,6 +155,19 @@ def main():
         # camera_left is enabled but not currently used for navigation logic below.
         img_bgr_left = apply_corruption(get_camera_bgr(camera_left), corruption_type, corruption_severity)
         img_bgr_right = apply_corruption(get_camera_bgr(camera_right), corruption_type, corruption_severity)
+
+        # Periodically save the front/right frames actually seen by
+        # perception (post-corruption) for the reliability dataset. Empty
+        # path strings on non-sampled rows (see LOG_HEADER).
+        sim_time_now = robot.getTime()
+        front_image_path = ''
+        right_image_path = ''
+        if sim_time_now >= next_image_time:
+            next_image_time = sim_time_now + IMAGE_SAMPLE_INTERVAL_S
+            front_abs, front_image_path = logger.image_path_for('front', sim_time_now)
+            right_abs, right_image_path = logger.image_path_for('right', sim_time_now)
+            cv2.imwrite(front_abs, cv2.resize(img_bgr_front, IMAGE_SAVE_SIZE))
+            cv2.imwrite(right_abs, cv2.resize(img_bgr_right, IMAGE_SAVE_SIZE))
 
         # Front camera drives wall-ahead/wall-left detection; right camera
         # drives wall-right detection.
@@ -179,6 +208,9 @@ def main():
             round(target_xy[0], 4), round(target_xy[1], 4),
             corruption_type, corruption_severity,
             round(robot_xy[0], 4), round(robot_xy[1], 4), round(robot_heading, 4),
+            *[round(v, 1) for v in ps_values],
+            round(path_length_m, 4),
+            front_image_path, right_image_path,
         ])
 
         # Visualize the Canny edge map used for the wall density calculation.

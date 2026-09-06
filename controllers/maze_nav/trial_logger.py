@@ -37,6 +37,20 @@ LOG_HEADER = [
     # getOrientation() for visualization -- good enough to see turning
     # behavior, not validated against the robot's exact local forward axis.
     'robot_x', 'robot_y', 'robot_heading',
+    # eval-only ground truth -- raw e-puck proximity sensors (0-8 range unused
+    # here; only relative magnitude matters). Not fed into navigation (only
+    # the derived 'collided' boolean above is used for trial termination) --
+    # this is the "distance to nearby obstacles, if available from the
+    # simulator" ground truth for the reliability dataset.
+    'ps0', 'ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'ps6', 'ps7',
+    # eval-only -- cumulative Euclidean distance traveled since spawn, for the
+    # "path length required to reach the target" metric (paired with SPL).
+    'path_length_m',
+    # Relative-to-this-CSV paths to the saved perception-input images (see
+    # IMAGE_SAMPLE_INTERVAL_S in config.py) -- empty string on rows between
+    # samples. These are the post-corruption images actually seen by the
+    # vision detectors, not clean ground truth.
+    'front_image_path', 'right_image_path',
 ]
 
 
@@ -49,9 +63,25 @@ class TrialLogger:
         )
         self.path = os.path.join(log_dir, log_name)
 
+        # Sampled camera frames live in a subfolder named after this trial's
+        # CSV, e.g. <log_dir>/images/run_log_20260905_120000/ -- keeps images
+        # colocated with (and identifiable from) the CSV that references them.
+        trial_stem = os.path.splitext(log_name)[0]
+        self.image_dir = os.path.join(log_dir, 'images', trial_stem)
+        os.makedirs(self.image_dir, exist_ok=True)
+        self._image_dir_rel = os.path.join('images', trial_stem)
+
         self._file = open(self.path, 'w', newline='')
         self._writer = csv.writer(self._file)
         self._writer.writerow(LOG_HEADER)
+
+    def image_path_for(self, camera_name, sim_time_s):
+        """Returns (absolute_path, path_relative_to_the_csv) for a sampled
+        frame. Filenames are millisecond-timestamp based -- sortable and
+        unique for any IMAGE_SAMPLE_INTERVAL_S that doesn't sub-step the
+        control loop."""
+        filename = f"t{round(sim_time_s * 1000):08d}_{camera_name}.png"
+        return os.path.join(self.image_dir, filename), os.path.join(self._image_dir_rel, filename)
 
     def log_row(self, row):
         self._writer.writerow(row)

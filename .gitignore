@@ -3,3 +3,7 @@ __pycache__/
 
 # Per-run navigation logs (see controllers/maze_nav/trial_logger.py)
 run_log_*.csv
+
+# Eval pipeline output (see eval/run_eval.py) -- raw per-trial CSVs, stdout
+# logs, and summaries, all regenerable by re-running the sweep
+eval/results/
