@@ -1,17 +1,11 @@
 """Shortest-path-length computation over a maze world's actual wall graph.
 
-Used for SPL (Success weighted by Path Length, RobustNav/standard embodied-nav
-metric: success * l / max(l, p), where l is the optimal path length and p is
-the path length actually taken). straight-line distance is NOT a valid l here
--- these are maze mazes, so the real shortest path detours around walls.
-
-Reuses the exact grid convention from tools/generate_maze_world.py (kept in
-sync by hand -- see that file's module docstring for the coordinate math this
-mirrors): walls are named "wall_{c}_{r}_{kind}" Wall nodes in the .wbt, one
-per *closed* internal boundary; passages are the complement. Every maze this
-project generates is a perfect maze (carve_maze: a full spanning tree), so
-any two cells are always reachable -- bfs_shortest_steps returning None
-would indicate an unexpected, non-perfect maze, not a normal outcome.
+Used for SPL (success * l / max(l, p), l = optimal path length, p = path
+taken) -- straight-line distance is wrong here since paths must route
+around walls. Mirrors tools/generate_maze_world.py's grid convention: walls
+are "wall_{c}_{r}_{kind}" nodes for closed internal boundaries. Every
+generated maze is a perfect maze (fully connected), so BFS always finds a
+path.
 """
 
 import re
@@ -23,8 +17,7 @@ _CUSTOM_DATA_RE = re.compile(r'customData\s+"([^"]*)"')
 
 
 def read_grid_meta(wbt_text: str):
-    """Returns (grid_size, cell_size) or None if this world doesn't carry
-    that customData (e.g. testing_worlds/mazesolving_test.wbt)."""
+    """(grid_size, cell_size), or None if this world has no such customData."""
     m = _CUSTOM_DATA_RE.search(wbt_text)
     if not m:
         return None
@@ -35,10 +28,8 @@ def read_grid_meta(wbt_text: str):
 
 
 def parse_walls(wbt_text: str) -> set:
-    """Returns the set of ("e"|"s", c, r) closed internal boundaries actually
-    present in this world -- the outer-rim boundary (RectangleArena's own
-    walls) is never emitted as a named Wall node, matching
-    generate_maze_world.render_wbt's interior_walls filtering."""
+    """Set of ("e"|"s", c, r) closed internal boundaries in this world (the
+    outer-rim boundary is RectangleArena's own, never a named Wall node)."""
     return {(kind, int(c), int(r)) for c, r, kind in _WALL_NAME_RE.findall(wbt_text)}
 
 
@@ -55,9 +46,7 @@ def _neighbors(c, r, n, walls):
 
 
 def bfs_shortest_steps(start_cell, target_cell, n, walls):
-    """Shortest path length in grid steps (each step = one cell-to-adjacent-
-    cell move), or None if unreachable (shouldn't happen -- see module
-    docstring)."""
+    """Shortest path length in grid steps, or None if unreachable."""
     if start_cell == target_cell:
         return 0
     dist = {start_cell: 0}
@@ -74,20 +63,17 @@ def bfs_shortest_steps(start_cell, target_cell, n, walls):
 
 
 def xy_to_cell(x, y, n, cell):
-    """Inverse of generate_maze_world.cell_x/cell_y -- recovers (col, row)
-    from a continuous world position. round() (not int()) so small floating
-    point drift from spawn placement doesn't land one cell off."""
+    """Inverse of generate_maze_world.cell_x/cell_y. round() (not int())
+    so floating-point drift doesn't land one cell off."""
     c = round(-x / cell - 0.5)
     r = round((y + n * cell) / cell - 0.5)
     return c, r
 
 
 def shortest_path_length_m(wbt_path, start_xy, target_xy):
-    """Shortest-path length in meters between two continuous world positions,
-    routed through the maze's actual walls (not straight-line distance).
-    Returns None if the world has no grid_size/cell_size customData (spawn
-    randomization isn't supported there either -- see spawn.py) or if the
-    maze is unexpectedly disconnected."""
+    """Shortest-path length in meters between two world positions, routed
+    through the maze's actual walls. None if the world has no grid
+    customData or the maze is unexpectedly disconnected."""
     text = Path(wbt_path).read_text(encoding='utf-8')
     meta = read_grid_meta(text)
     if meta is None:
@@ -104,8 +90,7 @@ def shortest_path_length_m(wbt_path, start_xy, target_xy):
 
 def compute_spl(outcome, path_length_m, shortest_path_m):
     """Standard SPL: 0 on any non-success outcome, else
-    shortest / max(shortest, actual). None (not computable) if either length
-    is missing/None."""
+    shortest / max(shortest, actual). None if either length is missing."""
     if shortest_path_m is None or path_length_m is None:
         return None
     if outcome != 'success':

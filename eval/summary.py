@@ -1,11 +1,8 @@
-"""Append-only JSONL summary of eval trial results, plus the resumability logic
-that reads it back.
+"""Append-only JSONL summary of eval trial results, plus resumability logic.
 
-JSONL (not a single CSV) because: a half-written line under a hard kill is
-just a droppable last line (vs. a CSV's column-misalignment risk); adding a
-field later (e.g. a path-length metric computed from robot_x/robot_y) needs no
-migration of already-written lines; and a rerun of the same trial_id just
-appends a new line -- "last one wins" on read, no in-place row replacement.
+JSONL (not CSV): a half-written line under a hard kill is just a droppable
+last line, new fields need no migration, and a rerun just appends -- the
+last line per trial_id wins on read.
 """
 
 import csv
@@ -28,7 +25,7 @@ def load_done_trial_ids(summary_path: Path) -> dict:
         try:
             record = json.loads(line)
         except json.JSONDecodeError:
-            continue  # a truncated last line from a prior hard kill -- drop it
+            continue  # truncated last line from a prior hard kill
         trial_id = record.get("trial_id")
         if trial_id:
             done[trial_id] = record
@@ -36,9 +33,7 @@ def load_done_trial_ids(summary_path: Path) -> dict:
 
 
 def read_last_row(csv_path: Path):
-    """Returns (last_row_dict_or_None, row_count). Reads the whole file --
-    trials are bounded by the per-trial timeout and control-loop rate, so a
-    full scan is cheap; no need for seek-from-end tricks."""
+    """(last_row_dict_or_None, row_count)."""
     if not csv_path.exists():
         return None, 0
     with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
@@ -49,9 +44,8 @@ def read_last_row(csv_path: Path):
 
 
 def classify_trial(trial_id: str, trial_csv_path: Path, done_ids: dict, force: bool) -> str:
-    """Returns 'skip' (already in the summary), 'recover' (an orphaned raw CSV
-    already has a real outcome -- backfill a summary line without rerunning),
-    or 'run'."""
+    """Returns 'skip', 'recover' (an orphaned CSV already has an outcome --
+    backfill without rerunning), or 'run'."""
     if trial_id in done_ids and not force:
         return "skip"
 
@@ -59,21 +53,16 @@ def classify_trial(trial_id: str, trial_csv_path: Path, done_ids: dict, force: b
         last_row, _ = read_last_row(trial_csv_path)
         if last_row is not None and last_row.get("outcome"):
             return "recover"
-        # Ambiguous orphan: crashed mid-trial, or was killed for timeout on a
-        # prior invocation before its summary line was written. Preserve for
-        # postmortem rather than silently overwriting, then run fresh.
         if last_row is not None:
+            # Ambiguous orphan (crashed or killed mid-trial) -- preserve for
+            # postmortem instead of overwriting.
             trial_csv_path.rename(trial_csv_path.with_suffix(trial_csv_path.suffix + ".orphan"))
 
     return "run"
 
 
 def _path_metrics(trial, last_row, outcome):
-    """(shortest_path_m, path_length_m, spl) via BFS over the maze's actual
-    wall graph -- straight-line distance would be wrong for a maze. None's
-    across the board if the row is missing the needed fields (older schema,
-    or a 'no_data'/'crashed_or_unknown' trial with no real last row) or the
-    world has no grid_size/cell_size customData (see maze_graph.py)."""
+    """(shortest_path_m, path_length_m, spl) via BFS over the maze's wall graph."""
     if last_row is None:
         return None, None, None
     try:
@@ -126,8 +115,8 @@ def build_summary_record(trial, run_name: str, trial_csv_path: Path, stdout_log_
 
 
 def build_recovered_record(trial, run_name: str, trial_csv_path: Path, stdout_log_path: Path) -> dict:
-    """Same shape as build_summary_record, for a trial whose raw CSV already
-    has a real outcome from a prior run -- no launch_result exists."""
+    """Same shape as build_summary_record, for a trial whose CSV already
+    has an outcome from a prior run."""
     last_row, num_log_rows = read_last_row(trial_csv_path)
     outcome = last_row["outcome"]
     shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)

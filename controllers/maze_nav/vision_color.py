@@ -1,35 +1,7 @@
-"""Color-based wall detection: replaces vision.WallDetector (front camera,
-Canny edge density) and vision.detect_walls_status_right (right camera,
-absolute brightness).
-
-Why: both of those depended on scene contrast (shading gradients, shadows)
-that no longer exists now that every surface is a flat, unshaded
-roughness=1/metalness=0 material with castShadows FALSE -- see the
-maze_nav.py module docstring / project history for the diagnosis. Every
-wall now renders as one constant color, which the edge detector can't see
-at all, and the right-camera brightness threshold was never validated
-against actual rendered output (observed means ran 30-120 against a
-threshold of 195, latching "wall" permanently).
-
-The fix keys off each maze's *actual* wall color (read from customData --
-see world_meta.py) instead of a fixed absolute threshold, so it generalizes
-across mazes with different wall/floor color schemes rather than being
-tuned to one. Output dict keys match vision.py's detectors exactly
-(wall_ahead/wall_left/wall_front_right/left_density/center_density/
-right_density/edges, and wall_right/mean_right/img_bottom_right) so
-trial_logger's CSV schema is unchanged -- the *_density/mean_right columns
-now hold wall-color-fraction / mean-hue-match values instead, not density or
-brightness; see trial_logger.LOG_HEADER's comment.
-
-Untested assumption, flagged for whoever tunes this next: WALL_FRAC_THRESHOLD
-below is a starting guess (a zone is "close" once ~45% of it is wall-colored),
-not yet validated against a real run the way the old thresholds eventually
-were. Needs the front camera actually pitched down (camera_rotation in the
-world files) for wall_frac to scale with distance at all -- level-mounted at
-close range it saturates near 1.0 regardless of true distance. Tuned against
-a 0.15m-cell maze; cells are now 0.5m (see generate_maze_world.DEFAULT_CELL),
-which changes how quickly wall_frac ramps as the robot approaches a wall --
-not yet re-checked at the new scale.
+"""Color-based wall detection: replaces vision.py's edge-density/brightness
+detectors, which stopped working once every wall became a flat, unshaded
+color. Keys off each maze's actual wall color (from customData) instead of
+a fixed threshold, so it generalizes across mazes.
 """
 
 import cv2
@@ -50,9 +22,8 @@ def _rgb_to_hue(rgb):
 
 
 def _color_mask(img_bgr, hue, tolerance=HUE_TOLERANCE, min_saturation=MIN_SATURATION):
-    """Pixels within `tolerance` of `hue` and reasonably saturated (excludes
-    the floor, which is a desaturated near-white/near-black in every world).
-    Handles hue wraparound near 0/179 since hue is circular."""
+    """Pixels near `hue` and reasonably saturated (excludes the floor).
+    Handles hue wraparound near 0/179."""
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
     lo, hi = hue - tolerance, hue + tolerance
 
@@ -69,13 +40,7 @@ def _color_mask(img_bgr, hue, tolerance=HUE_TOLERANCE, min_saturation=MIN_SATURA
 
 class ColorWallDetector:
     """Estimate wall presence ahead/left/right from what fraction of each
-    front-camera zone matches this maze's own wall color.
-
-    Same debounce/zone-split/decision structure as vision.WallDetector, just
-    with the underlying per-zone signal swapped from edge density to
-    wall-color fraction (and the polarity flipped: HIGH fraction = close,
-    where density was LOW = close).
-    """
+    front-camera zone matches this maze's wall color."""
 
     def __init__(self, wall_color_rgb, frac_threshold=WALL_FRAC_THRESHOLD):
         self.wall_hue = _rgb_to_hue(wall_color_rgb)
@@ -101,25 +66,8 @@ class ColorWallDetector:
 
         t = self.frac_threshold
 
-        # "Ahead" means the center zone alone -- gating this on left AND
-        # right too (as the very first version did, mirroring vision.py)
-        # meant a robot rarely approaches dead-perpendicular enough for all
-        # three to clear the threshold at once, so wall_ahead almost never
-        # latched even with center saturated at 0.8+, and the robot drove
-        # straight into walls at full speed (see run_log_*.csv from before
-        # this fix -- every logged trial ended in "collided", never
-        # "success"/"timed_out").
-        #
-        # All three checks below hold True for WALL_TURN_HOLD_FRAMES once
-        # triggered, regardless of the next reading -- without this, turning
-        # even one frame shrinks the density that triggered it (the wall
-        # looks a bit smaller after turning even 32ms worth), which
-        # immediately reset the debounce counter and snapped the robot
-        # straight back to full speed one frame before collision (see
-        # run_log_20260904_222338.csv / _222357.csv: wall_ahead True for
-        # exactly one row, then False, then collided a couple of frames
-        # later). The hold forces a real, multi-frame turn instead of a
-        # single flinch.
+        # "Ahead" is center-only -- gating on all three zones meant the
+        # robot rarely triggered it and drove straight into walls.
         if self._center_hold_remaining > 0:
             self._center_hold_remaining -= 1
             wall_ahead = True
@@ -132,6 +80,9 @@ class ColorWallDetector:
             self._center_count = 0
             wall_ahead = False
 
+        # Hold each flag True for WALL_TURN_HOLD_FRAMES once triggered, so a
+        # single-frame turn can't immediately reset the debounce and snap
+        # back to full speed.
         if self._left_hold_remaining > 0:
             self._left_hold_remaining -= 1
             wall_left = True
@@ -175,7 +126,7 @@ def bottom_img_right(img_bgr_right, split_ratio):
 
 def detect_walls_status_right_color(img_bgr_right, wall_hue, split_ratio, frac_threshold=WALL_FRAC_THRESHOLD):
     """Right-camera equivalent of ColorWallDetector: wall-color fraction of
-    the bottom strip, instead of its mean brightness."""
+    the bottom strip, instead of mean brightness."""
     img_bottom_right = bottom_img_right(img_bgr_right, split_ratio)
     mask = _color_mask(img_bottom_right, wall_hue)
     wall_frac = cv2.countNonZero(mask) / mask.size

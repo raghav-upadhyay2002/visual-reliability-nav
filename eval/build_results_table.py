@@ -1,6 +1,5 @@
-"""Aggregate completed eval/results/*/summary.jsonl runs into the
-success/collision/timeout results table (per corruption type x severity,
-and per maze) requested by the advisor's plan item 5.
+"""Aggregate eval/results/*/summary.jsonl into a success/collision/timeout
+results table (per corruption type x severity, and per maze).
 
 Usage: python eval/build_results_table.py [run_dir ...]
 Defaults to every run under eval/results/ if no run_dir given.
@@ -109,7 +108,7 @@ def main():
     by_corr_sev = build_group_table(
         train_records, lambda r: (r["corruption_type"], sev_key(r)), "corruption_type+severity"
     )
-    # re-key for readability: corruption_type / severity as two columns
+    # split the (corruption_type, severity) key into two columns
     rows2 = []
     for row in by_corr_sev:
         ctype, sev = row["key"]

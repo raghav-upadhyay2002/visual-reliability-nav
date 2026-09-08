@@ -1,48 +1,27 @@
 """Generate (or convert) maze layouts for this project's Webots worlds.
 
-Reverse-engineered from the existing training_worlds/*.svg + *.wbt pairs, so
-output matches their exact grid convention, wall-node naming, and coordinate
-math. Two modes:
+Two modes:
+  generate  Carve a fresh NxN perfect maze (randomized DFS) from a seed,
+            emit both .svg and .wbt.
+  convert   Take an existing .svg (same dialect) and emit just the .wbt.
 
-  generate  Carve a fresh NxN perfect maze (randomized DFS) from a seed, and
-            emit both the .svg (visualization, same dialect as the existing
-            files) and the .wbt (Webots world) for it.
-  convert   Take an existing hand-authored .svg in the same dialect and emit
-            just the matching .wbt, without generating new wall layout.
-
-Grid/coordinate convention (derived from training_worlds/train_maze_01.wbt
-and cross-checked against train_maze_02/05/09, originally authored at a 0.1m
-cell, then widened to 0.15m, then to the current 0.5m -- see DEFAULT_CELL):
-  - An NxN grid of `cell`-meter cells (--cell-size, default 0.5 -- the
-    0.075m-diameter e-puck was still clipping walls mid-turn at 0.15m, so
-    this was raised again, well past the robot's own footprint, to match the
-    scale of a reference world the project is being aligned to; see
-    [[feedback-maze-complexity]]).
-    SVG uses 10-unit cells regardless of physical cell size (grid line at
-    x=k*10 <-> Webots x offset k*cell); col/row are 0-indexed, 0 at the
-    SVG-coordinate-origin corner.
-  - Only *internal* walls (between adjacent cells) are ever emitted as Wall
-    nodes; the maze's outer perimeter is provided by RectangleArena's own
-    default boundary walls, not by anything this script writes.
-  - "e" wall = vertical wall between cell (c, r) and (c+1, r):
-      translation (-(c+1)*cell, -(N*cell) + cell*(r + 0.5), 0),
-      size "WALL_THICKNESS cell WALL_HEIGHT" (thickness/height fixed
-      regardless of cell size; only the cell-spanning length dimension scales)
-  - "s" wall = horizontal wall between cell (c, r) and (c, r+1):
-      translation (-(c + 0.5)*cell, -(N*cell) + cell*(r + 1), 0),
+Grid/coordinate convention:
+  - NxN grid of `cell`-meter cells (--cell-size, default 0.5). SVG uses
+    10-unit cells regardless of physical cell size; col/row are 0-indexed.
+  - Only internal walls are emitted as Wall nodes -- the outer perimeter
+    comes from RectangleArena's own boundary.
+  - "e" wall (vertical, between (c,r) and (c+1,r)):
+      translation (-(c+1)*cell, -(N*cell) + cell*(r+0.5), 0)
+      size "WALL_THICKNESS cell WALL_HEIGHT"
+  - "s" wall (horizontal, between (c,r) and (c,r+1)):
+      translation (-(c+0.5)*cell, -(N*cell) + cell*(r+1), 0)
       size "cell WALL_THICKNESS WALL_HEIGHT"
-  - Cell center (used for the E-puck start and Ball target):
+  - Cell center (E-puck start / Ball target):
       x = -(c + 0.5) * cell
-      y = -(N*cell) + cell*(r + 0.5)   (same formula as the "e" wall's y)
-  - RectangleArena: translation (-N*cell/2, -N*cell/2, 0), floorSize
-    (N*cell, N*cell) -- sized to exactly match the maze extent (the original
-    files used a fixed "1 1" floor, which only worked because every sampled
-    maze was <=10 cells at 0.1m; this generalizes it for arbitrary cell size).
-  - Viewpoint: position (arena.x - 2*cell, arena.y, 2*cell*N), orientation
-    fixed -- extrapolated from the fixed-cell samples to keep the same
-    framing proportions as cell size changes.
-  - E-puck resting z = 0.0248092, Ball resting z = 0.030379 -- constant across
-    every sampled maze (proto resting heights, independent of cell size).
+      y = -(N*cell) + cell*(r + 0.5)
+  - RectangleArena: translation (-N*cell/2, -N*cell/2, 0), floorSize (N*cell, N*cell)
+  - Viewpoint: position (arena.x - 2*cell, arena.y, 2*cell*N)
+  - E-puck resting z = 0.0248092, Ball resting z = 0.030379
 
 Usage:
   python tools/generate_maze_world.py generate --size 8 --seed 42 \
@@ -58,21 +37,13 @@ import xml.etree.ElementTree as ET
 from collections import deque
 from pathlib import Path
 
-DEFAULT_CELL = 0.5  # meters per grid cell -- raised from 0.15m after the
-                     # e-puck was still clipping walls mid-turn even with that
-                     # clearance; matches the scale of the reference world the
-                     # user pointed at (0.5m wall spacing, 0.05m thickness,
-                     # 0.15m height) rather than a value derived from the
-                     # robot's own footprint.
+DEFAULT_CELL = 0.5  # meters per grid cell
 WALL_THICKNESS = 0.05
 WALL_HEIGHT = 0.15
 
 
-# --------------------------------------------------------------------------
-# Maze representation: walls is a set of ("e", c, r) / ("s", c, r) tuples for
-# every *closed* internal boundary. Passages are simply the complement over
-# all valid internal boundaries for an NxN grid.
-# --------------------------------------------------------------------------
+# Maze representation: walls is a set of ("e", c, r) / ("s", c, r) tuples
+# for every closed internal boundary; passages are the complement.
 
 def all_internal_walls(n):
     e = {("e", c, r) for c in range(n - 1) for r in range(n)}
@@ -81,9 +52,8 @@ def all_internal_walls(n):
 
 
 def carve_maze(n, seed):
-    """Randomized depth-first carve -> a perfect (fully-connected, loop-free)
-    maze. Returns the set of closed walls (all internal boundaries minus the
-    carved passages)."""
+    """Randomized DFS carve -> a perfect (fully-connected, loop-free) maze.
+    Returns the set of closed walls."""
     rng = random.Random(seed)
     visited = [[False] * n for _ in range(n)]
 
@@ -118,9 +88,7 @@ def carve_maze(n, seed):
     return all_internal_walls(n) - open_passages
 
 
-# --------------------------------------------------------------------------
 # SVG <-> wall-set
-# --------------------------------------------------------------------------
 
 def svg_dialect(n, walls):
     dim = n * 10 + 20
@@ -160,7 +128,7 @@ def parse_svg(path):
     for line in root.findall(".//svg:line", ns) or root.findall(".//line"):
         stroke = line.get("stroke")
         if not stroke:
-            continue  # unstyled border-decoration lines, not real walls
+            continue  # unstyled border-decoration line, not a wall
         x1, y1, x2, y2 = (float(line.get(a)) for a in ("x1", "y1", "x2", "y2"))
         max_coord = max(max_coord, x1, y1, x2, y2)
         if stroke == "green":  # vertical -> "e" wall
@@ -179,9 +147,7 @@ def parse_svg(path):
     return n, walls
 
 
-# --------------------------------------------------------------------------
 # Grid geometry helpers (shared by WBT rendering + start/target placement)
-# --------------------------------------------------------------------------
 
 def cell_x(c, cell):
     return -(c + 0.5) * cell
@@ -200,9 +166,7 @@ def s_wall_translation(n, c, r, cell):
 
 
 def farthest_pair(n, walls):
-    """BFS-twice over the passage graph to get a long, guaranteed-reachable
-    start/target pair (falls back gracefully if the maze isn't fully
-    connected -- e.g. a hand-edited SVG passed to `convert`)."""
+    """BFS-twice over the passage graph for a long, reachable start/target pair."""
     def neighbors(c, r):
         candidates = (
             (("e", c, r), (c + 1, r)),
@@ -231,9 +195,7 @@ def farthest_pair(n, walls):
     return a, b
 
 
-# --------------------------------------------------------------------------
 # WBT rendering
-# --------------------------------------------------------------------------
 
 WBT_HEADER = """#VRML_SIM R2025a utf8
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
@@ -304,19 +266,7 @@ E-puck {{
   customData "grid_size={n};cell_size={cell};wall_color={wr},{wg},{wb};floor_color={fr},{fg},{fb}"
   camera_width 256
   camera_height 192
-  # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
-  # side wall is visible in frame -- helps the color-fraction zone split see
-  # more context, not just a narrow forward sliver. Raised again to 1.4 after
-  # the color-fraction detector was found saturating near-solid-wall (~1.0)
-  # for most of a trial back when cells were 0.15m. Cells are now 0.5m (see
-  # DEFAULT_CELL), which changes the close-range geometry this was tuned
-  # against -- still unconfirmed against a fresh run at the new scale; check
-  # center_density in the CSV log actually ramps instead of saturating.
   camera_fieldOfView 1.4
-  # Pitched down (positive angle around Y, per the E-puck proto's own
-  # "linear camera mode" reference) so the wall/floor boundary stays in
-  # frame at close range -- level-mounted, the view saturates to all-wall
-  # regardless of true distance. Not yet empirically tuned to an exact angle.
   camera_rotation 0 1 0 0.3
   turretSlot [
     Camera {{
@@ -356,11 +306,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     out = [WBT_HEADER.format(vx=vx, vy=vy, vz=vz, ax=ax, ay=ay, floor_size=floor_size,
                               wr=wr, wg=wg, wb=wb, fr=fr, fg=fg, fb=fb)]
 
-    # Positions on the outer rim (c == n-1 for "e", r == n-1 for "s") sit
-    # exactly on RectangleArena's own boundary wall -- the reference worlds
-    # never emit a separate Wall node there, so skip them here too (a
-    # `convert`-parsed SVG may still contain per-cell lines drawn along that
-    # rim purely for visualization; those are dropped, not the interior).
+    # Outer-rim positions sit on RectangleArena's own boundary wall -- skip them.
     interior_walls = [(kind, c, r) for kind, c, r in walls
                        if not (kind == "e" and c == n - 1) and not (kind == "s" and r == n - 1)]
 
@@ -382,9 +328,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     return "".join(out)
 
 
-# --------------------------------------------------------------------------
 # CLI
-# --------------------------------------------------------------------------
 
 def parse_cell_arg(value):
     c, r = value.split(",")
@@ -426,7 +370,7 @@ def main():
         svg_text = svg_dialect(n, walls)
     else:
         n, walls = parse_svg(args.svg)
-        svg_text = None  # not regenerated -- input file is already the source of truth
+        svg_text = None  # input file is already the source of truth
 
     if args.start and args.target:
         start, target = args.start, args.target

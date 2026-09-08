@@ -1,16 +1,9 @@
-"""Randomize the E-puck's start pose and the target Ball's position.
+"""Randomize the E-puck's start pose and target Ball's position.
 
-Walls in this project's maze convention always sit at cell *boundaries*,
-never inside a cell, so any two distinct grid cells are always safe,
-non-wall-embedded spawn points -- no wall-layout knowledge is needed here,
-just the grid size and cell size. Those are read from the E-puck node's
-`customData` field (set by tools/generate_maze_world.py as
-"grid_size=N;cell_size=C"), so this works for any generator-style world
-without per-world code changes.
-
-Worlds outside that convention (e.g. testing_worlds/mazesolving_test.wbt,
-hand-authored at a different scale) have no such customData; randomize_spawn
-detects that and leaves the world's baked-in positions alone.
+Walls always sit at cell boundaries, so any two distinct grid cells are
+safe spawn points. Grid/cell size come from the E-puck's customData (set by
+tools/generate_maze_world.py). Worlds without that customData keep their
+baked-in positions.
 """
 
 import math
@@ -30,11 +23,8 @@ def _cell_y(n, r, cell):
 
 def randomize_spawn(self_node, target_node, seed=None):
     """Teleport the E-puck and target Ball to random distinct grid cells.
-
-    Returns (start_xy, target_xy) for logging, or None if this world doesn't
-    carry the grid_size/cell_size customData this needs (positions are left
-    untouched in that case).
-    """
+    Returns (start_xy, target_xy), or None if this world lacks grid/cell
+    customData."""
     meta = read_world_meta(self_node)
     if 'grid_size' not in meta or 'cell_size' not in meta:
         return None

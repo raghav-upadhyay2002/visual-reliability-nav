@@ -1,14 +1,7 @@
-"""Read per-world metadata (grid size, cell size, wall/floor color) that
-tools/generate_maze_world.py bakes into the E-puck's `customData` field as
-"key=value;key=value;...".
-
-Colors are floats in [0,1] as multi-value "r,g,b" -- Webots' own baseColor
-convention -- so detectors can key off each maze's *actual* rendered colors
-instead of one hardcoded constant that only happens to match one maze.
-
-Worlds outside this convention (e.g. testing_worlds/mazesolving_test.wbt,
-hand-authored at a different scale) simply have no customData; callers get
-back only whichever keys were present, if any, and should have a fallback.
+"""Read per-world metadata (grid size, cell size, wall/floor color) baked
+into the E-puck's customData field by tools/generate_maze_world.py, as
+"key=value;key=value;...". Worlds without that convention return whichever
+keys are present, if any.
 """
 
 

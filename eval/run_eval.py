@@ -1,8 +1,7 @@
 """Automated evaluation pipeline: sweeps the maze_nav controller across
 (world x corruption x severity x seed) combinations, headless, unattended.
 
-See eval/README.md (if present) or the plan this was built from for the full
-design rationale. Quick start:
+Quick start:
 
     python eval/run_eval.py --dry-run --timeout 180
     python eval/run_eval.py --world-set train --corruptions clean --num-seeds 2 \
@@ -85,8 +84,7 @@ def build_env(trial, trial_csv_path: Path) -> dict:
     env["MAZE_NAV_SPAWN_SEED"] = trial.seed
     env["MAZE_NAV_AUTO_QUIT"] = "1"
     env["MAZE_NAV_CORRUPTION"] = trial.corruption
-    # corruption.read_corruption_config() int()-casts this unconditionally,
-    # even for 'clean' -- must always be a valid integer string.
+    # read_corruption_config() int()-casts this unconditionally, even for 'clean'
     env["MAZE_NAV_CORRUPTION_SEVERITY"] = str(trial.severity if trial.severity is not None else 1)
     return env
 
@@ -107,7 +105,7 @@ def parse_args():
                          help="explicit seed list; overrides --num-seeds/--seed-start")
 
     parser.add_argument("--timeout", type=float, required=True,
-                         help="per-trial wall-clock timeout in seconds (required -- see plan for why there's no default)")
+                         help="per-trial wall-clock timeout in seconds")
 
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "eval" / "results")
     parser.add_argument("--run-name", default=None)
@@ -178,7 +176,7 @@ def main():
         action = classify_trial(trial.trial_id, trial_csv_path, done_ids, args.force)
 
         if action == "run" and args.max_trials is not None and launched >= args.max_trials:
-            continue  # leave unrecorded -- picked up again on the next invocation
+            continue  # leave unrecorded so the next invocation picks it up
 
         counts[action] += 1
 
@@ -197,9 +195,8 @@ def main():
             print(f"{label} -> recovered: {record['outcome']}")
             continue
 
-        # action == "run" -- ticks (~1/s, see webots_launch.launch_trial) redraw
-        # this single line in place instead of printing Webots' own console
-        # output (already captured separately in stdout_log_path).
+        # action == "run" -- redraw this one line in place instead of
+        # printing Webots' own console output (already captured separately)
         def on_tick(elapsed_s, timeout_s, label=label):
             print(f"\r{label} | {elapsed_s:6.1f}s / {timeout_s:.0f}s elapsed "
                   f"({timeout_s - elapsed_s:6.1f}s left)     ", end="", flush=True)
