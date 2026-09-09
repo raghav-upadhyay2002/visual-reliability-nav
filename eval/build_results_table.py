@@ -32,11 +32,27 @@ def load_records(run_dirs):
 
 
 def sev_key(r):
-    return "clean" if r["corruption_type"] == "clean" else f"sev{r['corruption_severity']}"
+    if r["corruption_type"] == "clean":
+        return "clean"
+    return f"sev{r['corruption_severity']}"
 
 
 def pct(n, d):
-    return f"{100 * n / d:.1f}%" if d else "n/a"
+    if d == 0:
+        return "n/a"
+    return f"{100 * n / d:.1f}%"
+
+
+def key_by_corruption_type(r):
+    return r["corruption_type"]
+
+
+def key_by_corruption_and_severity(r):
+    return (r["corruption_type"], sev_key(r))
+
+
+def key_by_world(r):
+    return r["world"]
 
 
 def build_group_table(records, group_fn, group_label):
@@ -48,17 +64,43 @@ def build_group_table(records, group_fn, group_label):
     for key in sorted(groups):
         rs = groups[key]
         n = len(rs)
-        succ = sum(1 for r in rs if r["outcome"] == "success")
-        coll = sum(1 for r in rs if r["outcome"] == "collided")
-        timo = sum(1 for r in rs if r["outcome"] == "timeout")
+
+        succ = 0
+        coll = 0
+        timo = 0
+        for r in rs:
+            if r["outcome"] == "success":
+                succ += 1
+            elif r["outcome"] == "collided":
+                coll += 1
+            elif r["outcome"] == "timeout":
+                timo += 1
         other = n - succ - coll - timo
-        spls = [r["spl"] for r in rs if r.get("spl") is not None and r["outcome"] == "success"]
-        mean_spl = statistics.mean(spls) if spls else None
-        mean_sim_time = statistics.mean(r["sim_time_s"] for r in rs if r.get("sim_time_s") is not None)
+
+        spls = []
+        for r in rs:
+            if r.get("spl") is not None and r["outcome"] == "success":
+                spls.append(r["spl"])
+        if spls:
+            mean_spl = statistics.mean(spls)
+        else:
+            mean_spl = None
+
+        sim_times = []
+        for r in rs:
+            if r.get("sim_time_s") is not None:
+                sim_times.append(r["sim_time_s"])
+        mean_sim_time = statistics.mean(sim_times)
+
+        if mean_spl is None:
+            mean_spl_text = "-"
+        else:
+            mean_spl_text = f"{mean_spl:.3f}"
+
         rows.append({
             "key": key, "n": n, "success": succ, "collided": coll, "timeout": timo, "other": other,
             "success_rate": pct(succ, n), "collision_rate": pct(coll, n), "timeout_rate": pct(timo, n),
-            "mean_spl_on_success": f"{mean_spl:.3f}" if mean_spl is not None else "-",
+            "mean_spl_on_success": mean_spl_text,
             "mean_sim_time_s": f"{mean_sim_time:.1f}",
         })
     return rows
@@ -68,8 +110,24 @@ def render_markdown(rows, headers, title):
     out = [f"### {title}", "", "| " + " | ".join(headers) + " |",
            "|" + "|".join(["---"] * len(headers)) + "|"]
     for row in rows:
-        out.append("| " + " | ".join(str(row[h]) for h in headers) + " |")
+        values = []
+        for h in headers:
+            values.append(str(row[h]))
+        out.append("| " + " | ".join(values) + " |")
     return "\n".join(out)
+
+
+def split_key_column(rows, first_column_name, second_column_name):
+    """Turns each row's ("a", "b") tuple key into two separate columns."""
+    new_rows = []
+    for row in rows:
+        first_value, second_value = row["key"]
+        new_row = {first_column_name: first_value, second_column_name: second_value}
+        for k, v in row.items():
+            if k != "key":
+                new_row[k] = v
+        new_rows.append(new_row)
+    return new_rows
 
 
 def main():
@@ -77,65 +135,62 @@ def main():
     parser.add_argument("run_dirs", nargs="*", default=None)
     args = parser.parse_args()
 
-    run_dirs = args.run_dirs or sorted(glob.glob(str(REPO_ROOT / "eval" / "results" / "*")))
+    if args.run_dirs:
+        run_dirs = args.run_dirs
+    else:
+        run_dirs = sorted(glob.glob(str(REPO_ROOT / "eval" / "results" / "*")))
     records = load_records(run_dirs)
     if not records:
         print("No records found.", file=sys.stderr)
         sys.exit(1)
 
-    train_records = [r for r in records if r["world_set"] == "train"]
-    test_records = [r for r in records if r["world_set"] == "test"]
+    train_records = []
+    test_records = []
+    for r in records:
+        if r["world_set"] == "train":
+            train_records.append(r)
+        elif r["world_set"] == "test":
+            test_records.append(r)
 
     print(f"Loaded {len(records)} trial records from {len(run_dirs)} run dir(s) "
           f"({len(train_records)} train, {len(test_records)} test)\n")
 
+    train_worlds = set()
+    train_seeds = set()
+    for r in train_records:
+        train_worlds.add(r["world"])
+        train_seeds.add(r["seed"])
+
     lines = []
     lines.append("# Baseline Controller Results: Success/Failure by Corruption Condition\n")
     lines.append(f"Aggregated from {len(train_records)} trials across "
-                  f"{len({r['world'] for r in train_records})} training worlds "
-                  f"({sorted({r['seed'] for r in train_records})} seeds), "
+                  f"{len(train_worlds)} training worlds "
+                  f"({sorted(train_seeds)} seeds), "
                   f"baseline right-hand wall-following + gated target-seeking controller.\n")
 
-    by_corruption = build_group_table(
-        train_records, lambda r: r["corruption_type"], "corruption_type"
-    )
+    by_corruption = build_group_table(train_records, key_by_corruption_type, "corruption_type")
     headers1 = ["key", "n", "success", "collided", "timeout", "success_rate",
                 "collision_rate", "timeout_rate", "mean_spl_on_success", "mean_sim_time_s"]
     lines.append(render_markdown(by_corruption, headers1,
                                   "By corruption type (all severities pooled)"))
     lines.append("")
 
-    by_corr_sev = build_group_table(
-        train_records, lambda r: (r["corruption_type"], sev_key(r)), "corruption_type+severity"
-    )
-    # split the (corruption_type, severity) key into two columns
-    rows2 = []
-    for row in by_corr_sev:
-        ctype, sev = row["key"]
-        new_row = {"corruption_type": ctype, "severity": sev}
-        new_row.update({k: v for k, v in row.items() if k != "key"})
-        rows2.append(new_row)
+    by_corr_sev = build_group_table(train_records, key_by_corruption_and_severity, "corruption_type+severity")
+    rows2 = split_key_column(by_corr_sev, "corruption_type", "severity")
     headers2 = ["corruption_type", "severity", "n", "success", "collided", "timeout",
                 "success_rate", "collision_rate", "timeout_rate", "mean_spl_on_success", "mean_sim_time_s"]
     lines.append(render_markdown(rows2, headers2, "By corruption type x severity"))
     lines.append("")
 
-    by_maze = build_group_table(train_records, lambda r: r["world"], "world")
+    by_maze = build_group_table(train_records, key_by_world, "world")
     headers3 = ["key", "n", "success", "collided", "timeout", "success_rate",
                 "collision_rate", "timeout_rate", "mean_spl_on_success", "mean_sim_time_s"]
     lines.append(render_markdown(by_maze, headers3, "By maze (all corruptions/severities pooled)"))
     lines.append("")
 
     if test_records:
-        by_corr_sev_test = build_group_table(
-            test_records, lambda r: (r["corruption_type"], sev_key(r)), "corruption_type+severity"
-        )
-        rows4 = []
-        for row in by_corr_sev_test:
-            ctype, sev = row["key"]
-            new_row = {"corruption_type": ctype, "severity": sev}
-            new_row.update({k: v for k, v in row.items() if k != "key"})
-            rows4.append(new_row)
+        by_corr_sev_test = build_group_table(test_records, key_by_corruption_and_severity, "corruption_type+severity")
+        rows4 = split_key_column(by_corr_sev_test, "corruption_type", "severity")
         lines.append(render_markdown(rows4, headers2, "Testing worlds: by corruption type x severity"))
         lines.append("")
 

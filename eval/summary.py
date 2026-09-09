@@ -6,18 +6,19 @@ last line per trial_id wins on read.
 """
 
 import csv
+import datetime
 import json
 import os
-from pathlib import Path
 
 from maze_graph import shortest_path_length_m, compute_spl
 
 
-def load_done_trial_ids(summary_path: Path) -> dict:
+def load_done_trial_ids(summary_path):
     """Last line per trial_id wins, so --force reruns don't need history edits."""
     done = {}
     if not summary_path.exists():
         return done
+
     for line in summary_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line:
@@ -32,18 +33,20 @@ def load_done_trial_ids(summary_path: Path) -> dict:
     return done
 
 
-def read_last_row(csv_path: Path):
+def read_last_row(csv_path):
     """(last_row_dict_or_None, row_count)."""
     if not csv_path.exists():
         return None, 0
+
     with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
         rows = list(csv.DictReader(f))
+
     if not rows:
         return None, 0
     return rows[-1], len(rows)
 
 
-def classify_trial(trial_id: str, trial_csv_path: Path, done_ids: dict, force: bool) -> str:
+def classify_trial(trial_id, trial_csv_path, done_ids, force):
     """Returns 'skip', 'recover' (an orphaned CSV already has an outcome --
     backfill without rerunning), or 'run'."""
     if trial_id in done_ids and not force:
@@ -71,12 +74,13 @@ def _path_metrics(trial, last_row, outcome):
         path_length_m = float(last_row["path_length_m"])
     except (KeyError, ValueError, TypeError):
         return None, None, None
+
     shortest_m = shortest_path_length_m(trial.world_path, start_xy, target_xy)
-    return shortest_m, path_length_m, compute_spl(outcome, path_length_m, shortest_m)
+    spl = compute_spl(outcome, path_length_m, shortest_m)
+    return shortest_m, path_length_m, spl
 
 
-def build_summary_record(trial, run_name: str, trial_csv_path: Path, stdout_log_path: Path,
-                          launch_result: dict) -> dict:
+def build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, launch_result):
     last_row, num_log_rows = read_last_row(trial_csv_path)
 
     if launch_result["timed_out"]:
@@ -90,17 +94,26 @@ def build_summary_record(trial, run_name: str, trial_csv_path: Path, stdout_log_
 
     shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
 
+    # these two fields come straight from the trial's own CSV log, if we
+    # have one -- fall back to None when there's no log row to read
+    if last_row is None:
+        sim_time_s = None
+        dist_to_target = None
+    else:
+        sim_time_s = float(last_row["sim_time_s"])
+        dist_to_target = float(last_row["dist_to_target"])
+
     return {
         "run_name": run_name,
-        "trial_id": trial.trial_id,
+        "trial_id": trial.trial_id(),
         "world": trial.world_path.name,
         "world_set": trial.world_set,
         "corruption_type": trial.corruption,
         "corruption_severity": trial.severity,
         "seed": trial.seed,
         "outcome": outcome,
-        "sim_time_s": float(last_row["sim_time_s"]) if last_row else None,
-        "dist_to_target": float(last_row["dist_to_target"]) if last_row else None,
+        "sim_time_s": sim_time_s,
+        "dist_to_target": dist_to_target,
         "path_length_m": path_length_m,
         "shortest_path_m": shortest_path_m,
         "spl": spl,
@@ -110,27 +123,37 @@ def build_summary_record(trial, run_name: str, trial_csv_path: Path, stdout_log_
         "return_code": launch_result["return_code"],
         "trial_csv_path": str(trial_csv_path),
         "stdout_log_path": str(stdout_log_path),
-        "timestamp": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+        "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
     }
 
 
-def build_recovered_record(trial, run_name: str, trial_csv_path: Path, stdout_log_path: Path) -> dict:
+def build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path):
     """Same shape as build_summary_record, for a trial whose CSV already
     has an outcome from a prior run."""
     last_row, num_log_rows = read_last_row(trial_csv_path)
     outcome = last_row["outcome"]
     shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
+
+    # these two fields come straight from the trial's own CSV log, if we
+    # have one -- fall back to None when there's no log row to read
+    if last_row is None:
+        sim_time_s = None
+        dist_to_target = None
+    else:
+        sim_time_s = float(last_row["sim_time_s"])
+        dist_to_target = float(last_row["dist_to_target"])
+
     return {
         "run_name": run_name,
-        "trial_id": trial.trial_id,
+        "trial_id": trial.trial_id(),
         "world": trial.world_path.name,
         "world_set": trial.world_set,
         "corruption_type": trial.corruption,
         "corruption_severity": trial.severity,
         "seed": trial.seed,
         "outcome": outcome,
-        "sim_time_s": float(last_row["sim_time_s"]) if last_row else None,
-        "dist_to_target": float(last_row["dist_to_target"]) if last_row else None,
+        "sim_time_s": sim_time_s,
+        "dist_to_target": dist_to_target,
         "path_length_m": path_length_m,
         "shortest_path_m": shortest_path_m,
         "spl": spl,
@@ -140,12 +163,12 @@ def build_recovered_record(trial, run_name: str, trial_csv_path: Path, stdout_lo
         "return_code": None,
         "trial_csv_path": str(trial_csv_path),
         "stdout_log_path": str(stdout_log_path),
-        "timestamp": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+        "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
         "recovered": True,
     }
 
 
-def append_summary(summary_path: Path, record: dict) -> None:
+def append_summary(summary_path, record):
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     with open(summary_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")

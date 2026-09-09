@@ -43,13 +43,17 @@ def find_running_webots_pids():
     )
     hits = []
     for line in result.stdout.splitlines():
-        parts = [p.strip('"') for p in line.split('","')]
+        # tasklist's CSV output looks like: "webots.exe","1234","Console","1","50,000 K"
+        # -- split on "," and strip the surrounding quotes off each piece
+        parts = []
+        for piece in line.split('","'):
+            parts.append(piece.strip('"'))
         if len(parts) >= 2 and parts[0] in WEBOTS_PROCESS_NAMES:
             hits.append((parts[0], parts[1]))
     return hits
 
 
-def resolve_worlds(args) -> list[Path]:
+def resolve_worlds(args):
     if args.worlds:
         resolved = []
         for pattern in args.worlds:
@@ -57,10 +61,14 @@ def resolve_worlds(args) -> list[Path]:
             if p.is_dir():
                 resolved.extend(sorted(p.glob("*.wbt")))
             elif any(ch in pattern for ch in "*?[]"):
-                resolved.extend(sorted(Path(m) for m in glob.glob(pattern)))
+                for match in sorted(glob.glob(pattern)):
+                    resolved.append(Path(match))
             else:
                 resolved.append(p)
-        return [w.resolve() for w in resolved]
+        result = []
+        for world in resolved:
+            result.append(world.resolve())
+        return result
 
     world_set = args.world_set
     worlds = []
@@ -68,16 +76,22 @@ def resolve_worlds(args) -> list[Path]:
         worlds.extend(sorted((REPO_ROOT / "training_worlds").glob("*.wbt")))
     if world_set in ("test", "all"):
         worlds.extend(sorted((REPO_ROOT / "testing_worlds").glob("*.wbt")))
-    return [w.resolve() for w in worlds]
+    result = []
+    for world in worlds:
+        result.append(world.resolve())
+    return result
 
 
-def resolve_seeds(args) -> list[str]:
+def resolve_seeds(args):
     if args.seeds:
         return list(args.seeds)
-    return [str(args.seed_start + i) for i in range(args.num_seeds)]
+    seeds = []
+    for i in range(args.num_seeds):
+        seeds.append(str(args.seed_start + i))
+    return seeds
 
 
-def build_env(trial, trial_csv_path: Path) -> dict:
+def build_env(trial, trial_csv_path):
     env = os.environ.copy()
     env["MAZE_NAV_LOG_DIR"] = str(trial_csv_path.parent)
     env["MAZE_NAV_LOG_NAME"] = trial_csv_path.name
@@ -85,8 +99,21 @@ def build_env(trial, trial_csv_path: Path) -> dict:
     env["MAZE_NAV_AUTO_QUIT"] = "1"
     env["MAZE_NAV_CORRUPTION"] = trial.corruption
     # read_corruption_config() int()-casts this unconditionally, even for 'clean'
-    env["MAZE_NAV_CORRUPTION_SEVERITY"] = str(trial.severity if trial.severity is not None else 1)
+    if trial.severity is None:
+        env["MAZE_NAV_CORRUPTION_SEVERITY"] = "1"
+    else:
+        env["MAZE_NAV_CORRUPTION_SEVERITY"] = str(trial.severity)
     return env
+
+
+def print_progress(elapsed_s, timeout_s, label):
+    """Redraws this one line in place instead of printing Webots' own
+    console output (already captured separately)."""
+    # turn the seconds we've waited and the seconds left into short numbers
+    # like "12.3s / 180s elapsed (167.7s left)"
+    seconds_left = timeout_s - elapsed_s
+    print(f"\r{label} | {elapsed_s:6.1f}s / {timeout_s:.0f}s elapsed "
+          f"({seconds_left:6.1f}s left)     ", end="", flush=True)
 
 
 def parse_args():
@@ -125,7 +152,10 @@ def parse_args():
 def main():
     args = parse_args()
 
-    corruptions = args.corruptions or list(corruption.CORRUPTION_TYPES)
+    if args.corruptions:
+        corruptions = args.corruptions
+    else:
+        corruptions = list(corruption.CORRUPTION_TYPES)
     unknown = set(corruptions) - set(corruption.CORRUPTION_TYPES)
     if unknown:
         print(f"Unknown corruption type(s): {sorted(unknown)} (valid: {corruption.CORRUPTION_TYPES})", file=sys.stderr)
@@ -143,7 +173,10 @@ def main():
     if args.shuffle is not None:
         random.Random(args.shuffle).shuffle(trials)
 
-    run_name = args.run_name or ("eval_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))
+    if args.run_name:
+        run_name = args.run_name
+    else:
+        run_name = "eval_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = args.output_dir / run_name
     trials_dir = run_dir / "trials"
     logs_dir = run_dir / "logs"
@@ -172,8 +205,9 @@ def main():
     total = len(trials)
 
     for i, trial in enumerate(trials, 1):
-        trial_csv_path = trials_dir / f"{trial.trial_id}.csv"
-        action = classify_trial(trial.trial_id, trial_csv_path, done_ids, args.force)
+        trial_id = trial.trial_id()
+        trial_csv_path = trials_dir / f"{trial_id}.csv"
+        action = classify_trial(trial_id, trial_csv_path, done_ids, args.force)
 
         if action == "run" and args.max_trials is not None and launched >= args.max_trials:
             continue  # leave unrecorded so the next invocation picks it up
@@ -183,8 +217,12 @@ def main():
         if args.dry_run:
             continue
 
-        stdout_log_path = logs_dir / f"{trial.trial_id}.stdout.log"
-        label = f"[{i}/{total}] {trial.world_stem} | {trial.corruption} sev{trial.severity or 'na'} | seed{trial.seed}"
+        stdout_log_path = logs_dir / f"{trial_id}.stdout.log"
+        if trial.severity is None:
+            severity_text = "na"
+        else:
+            severity_text = trial.severity
+        label = f"[{i}/{total}] {trial.world_stem} | {trial.corruption} sev{severity_text} | seed{trial.seed}"
 
         if action == "skip":
             continue
@@ -195,12 +233,7 @@ def main():
             print(f"{label} -> recovered: {record['outcome']}")
             continue
 
-        # action == "run" -- redraw this one line in place instead of
-        # printing Webots' own console output (already captured separately)
-        def on_tick(elapsed_s, timeout_s, label=label):
-            print(f"\r{label} | {elapsed_s:6.1f}s / {timeout_s:.0f}s elapsed "
-                  f"({timeout_s - elapsed_s:6.1f}s left)     ", end="", flush=True)
-
+        # action == "run"
         env = build_env(trial, trial_csv_path)
         result = launch_trial(
             world_path=trial.world_path,
@@ -209,7 +242,8 @@ def main():
             stdout_log_path=stdout_log_path,
             webots_bin=args.webots_bin,
             repo_root=REPO_ROOT,
-            on_tick=on_tick,
+            on_tick=print_progress,
+            on_tick_label=label,
         )
         record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result)
         append_summary(summary_path, record)
@@ -217,9 +251,14 @@ def main():
         print(f"\r{label} -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)"
               + " " * 20)
 
-    print(f"\n{'Dry run -- ' if args.dry_run else ''}"
-          f"skip={counts['skip']}  recover={counts['recover']}  run={counts['run']}"
-          + (f"  (launched={launched})" if not args.dry_run else ""))
+    if args.dry_run:
+        dry_run_prefix = "Dry run -- "
+    else:
+        dry_run_prefix = ""
+    launched_suffix = ""
+    if not args.dry_run:
+        launched_suffix = f"  (launched={launched})"
+    print(f"\n{dry_run_prefix}skip={counts['skip']}  recover={counts['recover']}  run={counts['run']}{launched_suffix}")
     if not args.dry_run:
         print(f"Summary: {summary_path}")
 

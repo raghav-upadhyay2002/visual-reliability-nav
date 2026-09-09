@@ -12,53 +12,80 @@ import re
 from collections import deque
 from pathlib import Path
 
+# matches a Wall node's name field, e.g. name "wall_3_5_e" or "wall_3_5_s"
+# -- captures the column, the row, and whether it's an "e"ast or "s"outh wall
 _WALL_NAME_RE = re.compile(r'name\s+"wall_(\d+)_(\d+)_(e|s)"')
+# matches a line like: customData "grid_size=10;cell_size=0.5"
 _CUSTOM_DATA_RE = re.compile(r'customData\s+"([^"]*)"')
 
 
-def read_grid_meta(wbt_text: str):
+def read_grid_meta(wbt_text):
     """(grid_size, cell_size), or None if this world has no such customData."""
-    m = _CUSTOM_DATA_RE.search(wbt_text)
-    if not m:
+    match = _CUSTOM_DATA_RE.search(wbt_text)
+    if not match:
         return None
-    fields = dict(kv.split('=', 1) for kv in m.group(1).split(';') if '=' in kv)
+
+    # customData looks like "grid_size=10;cell_size=0.5" -- split it into
+    # a dict of {"grid_size": "10", "cell_size": "0.5"}
+    fields = {}
+    for piece in match.group(1).split(';'):
+        if '=' in piece:
+            key, value = piece.split('=', 1)
+            fields[key] = value
+
     if 'grid_size' not in fields or 'cell_size' not in fields:
         return None
     return int(fields['grid_size']), float(fields['cell_size'])
 
 
-def parse_walls(wbt_text: str) -> set:
+def parse_walls(wbt_text):
     """Set of ("e"|"s", c, r) closed internal boundaries in this world (the
     outer-rim boundary is RectangleArena's own, never a named Wall node)."""
-    return {(kind, int(c), int(r)) for c, r, kind in _WALL_NAME_RE.findall(wbt_text)}
+    walls = set()
+    for column_text, row_text, kind in _WALL_NAME_RE.findall(wbt_text):
+        walls.add((kind, int(column_text), int(row_text)))
+    return walls
 
 
 def _neighbors(c, r, n, walls):
+    """List of grid cells you can walk to from (c, r) without crossing a wall."""
+    # each candidate pairs the wall that would block that move with the
+    # neighboring cell you'd land on
     candidates = (
         (("e", c, r), (c + 1, r)),
         (("e", c - 1, r), (c - 1, r)),
         (("s", c, r), (c, r + 1)),
         (("s", c, r - 1), (c, r - 1)),
     )
-    for wall_key, (nc, nr) in candidates:
-        if 0 <= nc < n and 0 <= nr < n and wall_key not in walls:
-            yield (nc, nr)
+    result = []
+    for wall_key, neighbor_cell in candidates:
+        neighbor_c, neighbor_r = neighbor_cell
+        inside_grid = 0 <= neighbor_c < n and 0 <= neighbor_r < n
+        if inside_grid and wall_key not in walls:
+            result.append(neighbor_cell)
+    return result
 
 
 def bfs_shortest_steps(start_cell, target_cell, n, walls):
     """Shortest path length in grid steps, or None if unreachable."""
     if start_cell == target_cell:
         return 0
-    dist = {start_cell: 0}
-    q = deque([start_cell])
-    while q:
-        cur = q.popleft()
-        if cur == target_cell:
-            return dist[cur]
-        for nb in _neighbors(*cur, n, walls):
-            if nb not in dist:
-                dist[nb] = dist[cur] + 1
-                q.append(nb)
+
+    # standard breadth-first search: distance-so-far for every cell we've
+    # reached, plus a queue of cells whose neighbors we still need to visit
+    distance = {start_cell: 0}
+    queue = deque([start_cell])
+
+    while queue:
+        current_cell = queue.popleft()
+        if current_cell == target_cell:
+            return distance[current_cell]
+        current_c, current_r = current_cell
+        for neighbor_cell in _neighbors(current_c, current_r, n, walls):
+            if neighbor_cell not in distance:
+                distance[neighbor_cell] = distance[current_cell] + 1
+                queue.append(neighbor_cell)
+
     return None
 
 
@@ -79,9 +106,13 @@ def shortest_path_length_m(wbt_path, start_xy, target_xy):
     if meta is None:
         return None
     n, cell = meta
+
     walls = parse_walls(text)
-    start_cell = xy_to_cell(start_xy[0], start_xy[1], n, cell)
-    target_cell = xy_to_cell(target_xy[0], target_xy[1], n, cell)
+    start_x, start_y = start_xy
+    target_x, target_y = target_xy
+    start_cell = xy_to_cell(start_x, start_y, n, cell)
+    target_cell = xy_to_cell(target_x, target_y, n, cell)
+
     steps = bfs_shortest_steps(start_cell, target_cell, n, walls)
     if steps is None:
         return None
@@ -97,4 +128,5 @@ def compute_spl(outcome, path_length_m, shortest_path_m):
         return 0.0
     if shortest_path_m <= 0:
         return 1.0
-    return shortest_path_m / max(shortest_path_m, path_length_m)
+    longer_of_the_two = max(shortest_path_m, path_length_m)
+    return shortest_path_m / longer_of_the_two

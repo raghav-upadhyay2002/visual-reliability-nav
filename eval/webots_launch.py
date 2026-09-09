@@ -16,7 +16,7 @@ WEBOTS_BIN_DEFAULT = r"C:\Program Files\Webots\msys64\mingw64\bin\webots-bin.exe
 KILL_REAP_TIMEOUT_S = 15
 
 
-def _force_kill_tree(pid: int) -> None:
+def _force_kill_tree(pid):
     """Best-effort hard-kill of this pid and its subtree."""
     subprocess.run(
         ["taskkill", "/F", "/T", "/PID", str(pid)],
@@ -25,13 +25,13 @@ def _force_kill_tree(pid: int) -> None:
     )
 
 
-def launch_trial(world_path: Path, env: dict, timeout_s: float, stdout_log_path: Path,
-                  webots_bin: str = WEBOTS_BIN_DEFAULT, repo_root: Path = None,
-                  on_tick=None, tick_interval_s: float = 1.0) -> dict:
+def launch_trial(world_path, env, timeout_s, stdout_log_path,
+                  webots_bin=WEBOTS_BIN_DEFAULT, repo_root=None,
+                  on_tick=None, on_tick_label=None, tick_interval_s=1.0):
     """Run one Webots trial to completion or until timeout_s elapses.
     Always returns with the process confirmed dead. Polls in
-    tick_interval_s slices so on_tick(elapsed_s, timeout_s) can report
-    progress; doesn't change when the trial is killed.
+    tick_interval_s slices so on_tick(elapsed_s, timeout_s, on_tick_label)
+    can report progress; doesn't change when the trial is killed.
 
     Returns {timed_out, return_code, wall_clock_s}.
     """
@@ -73,7 +73,7 @@ def launch_trial(world_path: Path, env: dict, timeout_s: float, stdout_log_path:
                     }
                 except subprocess.TimeoutExpired:
                     if on_tick:
-                        on_tick(time.monotonic() - start, timeout_s)
+                        on_tick(time.monotonic() - start, timeout_s, on_tick_label)
 
             _force_kill_tree(proc.pid)
             try:
