@@ -1,12 +1,7 @@
 """Visual corruption conditions for reliability evaluation.
 
 Applied identically to all three camera frames right after capture in
-maze_nav.py, before any detector sees them. Controlled by env vars:
-
-  MAZE_NAV_CORRUPTION           -- one of CORRUPTION_TYPES, default 'clean'
-  MAZE_NAV_CORRUPTION_SEVERITY  -- int 1-5, default 1 (ignored for 'clean')
-
-Severity follows the ImageNet-C convention (5 discrete levels).
+maze_nav.py, before any detector sees them.
 """
 
 import os
