@@ -28,9 +28,27 @@ MAX_SEVERITY = 5
 def _low_illumination(img_bgr, severity):
     """Darken + desaturate + add sensor noise (V-only scaling was a no-op
     against the hue/saturation-based wall detector)."""
-    v_factor = [0.8, 0.6, 0.45, 0.3, 0.15][severity - 1]
-    s_factor = [0.95, 0.85, 0.7, 0.55, 0.4][severity - 1]
-    noise_std = [3, 6, 10, 16, 24][severity - 1]
+    # Check the severity level and assign the correct values
+    if severity == 1:
+        v_factor = 0.8
+        s_factor = 0.95
+        noise_std = 3
+    elif severity == 2:
+        v_factor = 0.6
+        s_factor = 0.85
+        noise_std = 6
+    elif severity == 3:
+        v_factor = 0.45
+        s_factor = 0.7
+        noise_std = 10
+    elif severity == 4:
+        v_factor = 0.3
+        s_factor = 0.55
+        noise_std = 16
+    else:
+        v_factor = 0.15
+        s_factor = 0.4
+        noise_std = 24
 
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[:, :, 1] *= s_factor
@@ -44,14 +62,34 @@ def _low_illumination(img_bgr, severity):
 
 def _defocus_blur(img_bgr, severity):
     """Isotropic Gaussian blur -- simulates out-of-focus optics."""
-    ksize = [3, 5, 9, 13, 17][severity - 1]
+    # Check the severity level and assign the correct kernel size
+    if severity == 1:
+        ksize = 3
+    elif severity == 2:
+        ksize = 5
+    elif severity == 3:
+        ksize = 9
+    elif severity == 4:
+        ksize = 13
+    else:
+        ksize = 17
     return cv2.GaussianBlur(img_bgr, (ksize, ksize), 0)
 
 
 def _motion_blur(img_bgr, severity):
     """Diagonal directional blur -- a horizontal kernel can't blur this
     camera's dominant horizontal wall/floor edge."""
-    ksize = [3, 5, 9, 13, 17][severity - 1]
+    # Check the severity level and assign the correct kernel size
+    if severity == 1:
+        ksize = 3
+    elif severity == 2:
+        ksize = 5
+    elif severity == 3:
+        ksize = 9
+    elif severity == 4:
+        ksize = 13
+    else:
+        ksize = 17
     kernel = np.eye(ksize, dtype=np.float32) / ksize
     return cv2.filter2D(img_bgr, -1, kernel)
 
@@ -65,7 +103,17 @@ def random_occlusion_origin(seed):
 
 def _occlusion(img_bgr, severity, origin=(0.0, 0.0)):
     """Black out a patch -- simulates a lens smudge or dead sensor region."""
-    frac = [0.1, 0.2, 0.35, 0.5, 0.65][severity - 1]
+    # Check the severity level and assign the correct patch fraction
+    if severity == 1:
+        frac = 0.1
+    elif severity == 2:
+        frac = 0.2
+    elif severity == 3:
+        frac = 0.35
+    elif severity == 4:
+        frac = 0.5
+    else:
+        frac = 0.65
     height, width = img_bgr.shape[:2]
     patch_h, patch_w = int(height * frac), int(width * frac)
     max_y0, max_x0 = height - patch_h, width - patch_w
@@ -79,7 +127,17 @@ def _occlusion(img_bgr, severity, origin=(0.0, 0.0)):
 def _noise(img_bgr, severity):
     """Multiplicative speckle noise (proportional to pixel intensity),
     matching ImageNet-C's speckle-noise convention."""
-    std = [0.06, 0.12, 0.2, 0.3, 0.45][severity - 1]
+    # Check the severity level and assign the correct noise std
+    if severity == 1:
+        std = 0.06
+    elif severity == 2:
+        std = 0.12
+    elif severity == 3:
+        std = 0.2
+    elif severity == 4:
+        std = 0.3
+    else:
+        std = 0.45
     noise = np.random.normal(0, std, img_bgr.shape)
     out = img_bgr.astype(np.float32) * (1 + noise)
     return np.clip(out, 0, 255).astype(np.uint8)
@@ -87,8 +145,22 @@ def _noise(img_bgr, severity):
 
 def _brightness_contrast(img_bgr, severity):
     """Overexposed/washed-out look -- scales saturation down, value up."""
-    s_factor = [0.40, 0.34, 0.22, 0.195, 0.15][severity - 1]
-    v_factor = [1.15, 1.25, 1.35, 1.45, 1.55][severity - 1]
+    # Check the severity level and assign the correct values
+    if severity == 1:
+        s_factor = 0.40
+        v_factor = 1.15
+    elif severity == 2:
+        s_factor = 0.34
+        v_factor = 1.25
+    elif severity == 3:
+        s_factor = 0.22
+        v_factor = 1.35
+    elif severity == 4:
+        s_factor = 0.195
+        v_factor = 1.45
+    else:
+        s_factor = 0.15
+        v_factor = 1.55
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[:, :, 1] *= s_factor
     hsv[:, :, 2] *= v_factor
@@ -98,7 +170,17 @@ def _brightness_contrast(img_bgr, severity):
 
 def _reduced_fov(img_bgr, severity):
     """Center-crop then resize back up -- digital-zoom proxy for a narrower FOV."""
-    keep = [0.85, 0.7, 0.55, 0.4, 0.25][severity - 1]
+    # Check the severity level and assign the correct fraction to keep
+    if severity == 1:
+        keep = 0.85
+    elif severity == 2:
+        keep = 0.7
+    elif severity == 3:
+        keep = 0.55
+    elif severity == 4:
+        keep = 0.4
+    else:
+        keep = 0.25
     height, width = img_bgr.shape[:2]
     crop_h, crop_w = int(height * keep), int(width * keep)
     y0, x0 = (height - crop_h) // 2, (width - crop_w) // 2
