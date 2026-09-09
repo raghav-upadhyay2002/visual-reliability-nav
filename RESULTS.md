@@ -4,9 +4,8 @@
 HSV wall-color detection) across 11 training mazes, under `clean` and 7 visual corruption
 types at 5 severities each (2 seeds per condition, 300s timeout per trial). Outcome
 (`success` / `collided` / `timeout`) is decided by ground-truth distance-to-target from the
-Webots supervisor -- never by the robot's own camera. Figures and underlying data regenerate
-from `eval/results/*/summary.jsonl` via `eval/results_visualization.ipynb` (charts) and
-`eval/build_results_table.py` (tables below).
+Webots supervisor -- never by the robot's own camera. Figures and the data tables below both
+regenerate from `eval/results/*/summary.jsonl` via `eval/results_visualization.ipynb`.
 
 ## Outcome by corruption type
 
