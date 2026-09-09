@@ -55,14 +55,6 @@ All 7 corruption types and 5 severities pooled per training maze (72 trials each
 found earlier on `train_maze_01`/`train_maze_09` dominating regardless of which corruption
 was applied.
 
-## Summary
-
-| Finding | Evidence |
-|---|---|
-| Corruption is not the main bottleneck | 0% success on `clean`, same structural failure as corrupted runs |
-| Some corruptions cause collisions, others cause wandering | low_illumination/reduced_fov/brightness_contrast/occlusion -> collision; motion_blur/defocus_blur -> timeout |
-| Severity mostly scales smoothly (after the brightness_contrast fix) | see per-type severity charts |
-| Success is maze-dependent, not corruption-dependent | only mazes 07-09 ever succeed, across many different corruption types |
 
 ---
 
