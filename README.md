@@ -95,16 +95,3 @@ python tools/generate_maze_world.py generate --size 8 --seed 42 \
 See the script's own docstring (`python tools/generate_maze_world.py --help`)
 for the `convert` mode (turning an existing `.svg` into a `.wbt`) and the
 full set of layout options.
-
-## Notes on repo quirks
-
-A couple of things you'll notice that are leftover, not broken:
-
-- `tier3_worlds/` contains only a stray Webots editor-state file, no actual
-  world -- left behind when that world moved into `testing_worlds/`.
-- `testing_worlds/mazesolving_test.wbt` is an older, hand-built world (no
-  randomized spawn support, unlike the generated mazes) that predates
-  `tools/generate_maze_world.py`.
-- `eval/maze_graph.py` (shortest-path/SPL computation) is currently
-  disconnected from the pipeline -- kept on disk, gitignored, for future
-  reliability-metric work rather than deleted.

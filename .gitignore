@@ -12,3 +12,11 @@ eval/results/
 # SPL/shortest-path helper -- disconnected from the pipeline for now, kept
 # on disk for future reliability work, not tracked or wired in currently
 eval/maze_graph.py
+
+# Leftover Webots editor-state file -- no actual world lives here anymore,
+# it moved into testing_worlds/
+tier3_worlds/
+
+# Older, hand-built world that predates tools/generate_maze_world.py (no
+# randomized spawn support, unlike the generated mazes)
+testing_worlds/mazesolving_test.wbt
