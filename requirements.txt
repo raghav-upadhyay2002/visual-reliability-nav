@@ -1,0 +1,19 @@
+# Python packages needed to run this project's code (the Webots controller,
+# the eval/ pipeline, and the results notebook).
+#
+# NOT included here: Webots itself, and the `controller` module it provides.
+# Webots is a separate application you install from https://www.cyberbotics.com/ --
+# it ships its own Python API (the `controller` package that maze_nav.py
+# imports), which is not something you pip install. See README.md for setup.
+
+numpy>=2.0
+opencv-python>=4.8
+matplotlib>=3.7
+pandas>=2.0
+
+# Only needed if you want to run eval/results_visualization.ipynb outside of
+# an editor that already manages Jupyter kernels for you (e.g. from the
+# command line with `jupyter nbconvert --execute`). If you're opening the
+# notebook in VS Code or JupyterLab, those usually prompt to install this
+# for you instead.
+# jupyter
