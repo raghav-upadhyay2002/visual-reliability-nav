@@ -8,3 +8,7 @@ manual_runs/
 # Eval pipeline output (see eval/run_eval.py) -- per-trial CSVs, images,
 # stdout logs, and summaries, all regenerable by re-running the sweep
 eval/results/
+
+# SPL/shortest-path helper -- disconnected from the pipeline for now, kept
+# on disk for future reliability work, not tracked or wired in currently
+eval/maze_graph.py

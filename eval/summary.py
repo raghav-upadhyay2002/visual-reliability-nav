@@ -10,8 +10,6 @@ import datetime
 import json
 import os
 
-from maze_graph import shortest_path_length_m, compute_spl
-
 
 def load_done_trial_ids(summary_path):
     """Last line per trial_id wins, so --force reruns don't need history edits."""
@@ -64,20 +62,14 @@ def classify_trial(trial_id, trial_csv_path, done_ids, force):
     return "run"
 
 
-def _path_metrics(trial, last_row, outcome):
-    """(shortest_path_m, path_length_m, spl) via BFS over the maze's wall graph."""
+def _read_path_length_m(last_row):
+    """Distance the robot actually traveled, straight from the trial's own CSV log."""
     if last_row is None:
-        return None, None, None
+        return None
     try:
-        start_xy = (float(last_row["start_x"]), float(last_row["start_y"]))
-        target_xy = (float(last_row["target_x"]), float(last_row["target_y"]))
-        path_length_m = float(last_row["path_length_m"])
+        return float(last_row["path_length_m"])
     except (KeyError, ValueError, TypeError):
-        return None, None, None
-
-    shortest_m = shortest_path_length_m(trial.world_path, start_xy, target_xy)
-    spl = compute_spl(outcome, path_length_m, shortest_m)
-    return shortest_m, path_length_m, spl
+        return None
 
 
 def build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, launch_result):
@@ -92,7 +84,7 @@ def build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, launc
     else:
         outcome = "crashed_or_unknown"
 
-    shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
+    path_length_m = _read_path_length_m(last_row)
 
     # these two fields come straight from the trial's own CSV log, if we
     # have one -- fall back to None when there's no log row to read
@@ -115,8 +107,6 @@ def build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, launc
         "sim_time_s": sim_time_s,
         "dist_to_target": dist_to_target,
         "path_length_m": path_length_m,
-        "shortest_path_m": shortest_path_m,
-        "spl": spl,
         "num_log_rows": num_log_rows,
         "wall_clock_s": launch_result["wall_clock_s"],
         "timed_out": launch_result["timed_out"],
@@ -132,7 +122,7 @@ def build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path):
     has an outcome from a prior run."""
     last_row, num_log_rows = read_last_row(trial_csv_path)
     outcome = last_row["outcome"]
-    shortest_path_m, path_length_m, spl = _path_metrics(trial, last_row, outcome)
+    path_length_m = _read_path_length_m(last_row)
 
     # these two fields come straight from the trial's own CSV log, if we
     # have one -- fall back to None when there's no log row to read
@@ -155,8 +145,6 @@ def build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path):
         "sim_time_s": sim_time_s,
         "dist_to_target": dist_to_target,
         "path_length_m": path_length_m,
-        "shortest_path_m": shortest_path_m,
-        "spl": spl,
         "num_log_rows": num_log_rows,
         "wall_clock_s": None,
         "timed_out": False,
