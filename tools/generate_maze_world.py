@@ -23,14 +23,32 @@ Grid/coordinate convention:
   - Viewpoint: position (arena.x - 2*cell, arena.y, 2*cell*N)
   - E-puck resting z = 0.0248092, Ball resting z = 0.030379
 
+Appearance/environment variety (all optional, default to the original flat
+look for backward compatibility):
+  - --wall-material / --floor-material: pick a tinted, textured Webots
+    appearance PROTO (see WALL_MATERIALS / FLOOR_MATERIALS below) instead of
+    a flat PBRAppearance. The maze's wall_color/floor_color still control
+    the tint, so ColorWallDetector's hue-matching keeps working the same
+    way -- only the fine texture detail changes.
+  - --background: one of TexturedBackground's built-in skybox/lighting
+    presets (see BACKGROUND_TEXTURES).
+  - --luminosity / --shadows: overall light level and whether the
+    directional light casts shadows.
+  - --clutter: number of small, purely decorative props (no boundingObject,
+    so they can never cause a collision or register on a proximity sensor)
+    placed in dead-end cells away from the start/target.
+
 Usage:
   python tools/generate_maze_world.py generate --size 8 --seed 42 \
       --out testing_worlds/test_maze_13
 
   python tools/generate_maze_world.py convert --svg some_maze.svg \
-      --out testing_worlds/test_maze_14 --cell-size 0.15
+      --out testing_worlds/test_maze_14 --cell-size 0.15 \
+      --wall-material glossy_paint --floor-material carpet_wooly \
+      --background dusk --luminosity 0.8 --shadows --clutter 2
 """
 import argparse
+import colorsys
 import random
 import re
 import xml.etree.ElementTree as ET
@@ -165,25 +183,29 @@ def s_wall_translation(n, c, r, cell):
     return (cell_x(c, cell), -(n * cell) + cell * (r + 1), 0)
 
 
+def open_neighbors(n, walls, c, r):
+    """Grid cells reachable from (c, r) through an open passage."""
+    candidates = (
+        (("e", c, r), (c + 1, r)),
+        (("e", c - 1, r), (c - 1, r)),
+        (("s", c, r), (c, r + 1)),
+        (("s", c, r - 1), (c, r - 1)),
+    )
+    result = []
+    for wall_key, (nc, nr) in candidates:
+        if 0 <= nc < n and 0 <= nr < n and wall_key not in walls:
+            result.append((nc, nr))
+    return result
+
+
 def farthest_pair(n, walls):
     """BFS-twice over the passage graph for a long, reachable start/target pair."""
-    def neighbors(c, r):
-        candidates = (
-            (("e", c, r), (c + 1, r)),
-            (("e", c - 1, r), (c - 1, r)),
-            (("s", c, r), (c, r + 1)),
-            (("s", c, r - 1), (c, r - 1)),
-        )
-        for wall_key, (nc, nr) in candidates:
-            if 0 <= nc < n and 0 <= nr < n and wall_key not in walls:
-                yield (nc, nr)
-
     def bfs(start):
         dist = {start: 0}
         q = deque([start])
         while q:
             cur = q.popleft()
-            for nb in neighbors(*cur):
+            for nb in open_neighbors(n, walls, *cur):
                 if nb not in dist:
                     dist[nb] = dist[cur] + 1
                     q.append(nb)
@@ -195,6 +217,93 @@ def farthest_pair(n, walls):
     return a, b
 
 
+def dead_end_cells(n, walls, exclude=()):
+    """Cells with exactly one open passage -- natural spots to tuck a
+    decorative prop without sitting on the main through-routes."""
+    exclude = set(exclude)
+    cells = []
+    for r in range(n):
+        for c in range(n):
+            if (c, r) in exclude:
+                continue
+            if len(open_neighbors(n, walls, c, r)) == 1:
+                cells.append((c, r))
+    return cells
+
+
+def offset_hue_color(base_rgb, hue_offset_turns, saturation=0.55, value=0.6):
+    """A color a given hue-rotation away from `base_rgb` -- used to keep
+    clutter props visually distinct from this maze's wall color (and from
+    the red target) regardless of what that wall color is."""
+    h, _s, _v = colorsys.rgb_to_hsv(*base_rgb)
+    h = (h + hue_offset_turns) % 1.0
+    return colorsys.hsv_to_rgb(h, saturation, value)
+
+
+# Appearance materials -- tintable, textured Webots PROTOs (verified against
+# projects/appearances/protos in the R2025a release). 'flat' keeps the
+# original untextured PBRAppearance look. Every non-flat entry exposes a
+# color field so the maze's wall_color/floor_color customData -- and thus
+# ColorWallDetector's hue-matching -- keeps meaning the same thing; only the
+# fine surface detail (texture, wood grain, plastic scuffs...) changes.
+WALL_MATERIALS = {
+    'flat': None,
+    'glossy_paint': ('GlossyPaint', 'baseColor', ''),
+    'matte_paint': ('MattePaint', 'baseColor', ''),
+    'scuffed_plastic': ('ScuffedPlastic', 'colorOverride', ''),
+    'plastic_rough': ('Plastic', 'colorOverride', 'type "rough"'),
+    'plastic_padded': ('Plastic', 'colorOverride', 'type "padded"'),
+    'fabric': ('Fabric', 'colorOverride', ''),
+}
+
+FLOOR_MATERIALS = {
+    'flat': None,
+    'carpet_wooly': ('CarpetFibers', 'colorOverride', 'type "wooly"'),
+    'carpet_synthetic': ('CarpetFibers', 'colorOverride', 'type "synthetic"'),
+    'carpet_pattern': ('CarpetFibers', 'colorOverride', 'type "pattern"'),
+    'matte_paint': ('MattePaint', 'baseColor', ''),
+    'glossy_paint': ('GlossyPaint', 'baseColor', ''),
+}
+
+# TexturedBackground/TexturedBackgroundLight's non-deprecated skybox presets.
+BACKGROUND_TEXTURES = [
+    'dusk', 'empty_office', 'entrance_hall', 'factory', 'mars',
+    'noon_building_overcast', 'noon_cloudy_countryside', 'noon_park_empty',
+    'mountains', 'music_hall', 'stadium', 'stadium_dry',
+]
+
+APPEARANCE_PROTO_URL = "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/{name}.proto"
+
+
+def appearance_snippet(material_key, registry, color, indent="            "):
+    """WBT source for one appearance field's value -- either the original
+    flat inline PBRAppearance ('flat') or a tinted textured PROTO instance."""
+    if material_key not in registry:
+        raise ValueError(f"unknown material {material_key!r} (expected one of {sorted(registry)})")
+    entry = registry[material_key]
+    r, g, b = color
+    if entry is None:
+        return (f"PBRAppearance {{\n"
+                f"{indent}    baseColor {r} {g} {b}\n"
+                f"{indent}    roughness 1\n"
+                f"{indent}    metalness 0\n"
+                f"{indent}}}")
+    proto_name, color_field, extra = entry
+    extra_line = f"\n{indent}    {extra}" if extra else ""
+    return (f"{proto_name} {{\n"
+            f"{indent}    {color_field} {r} {g} {b}{extra_line}\n"
+            f"{indent}}}")
+
+
+def required_appearance_protos(wall_material, floor_material):
+    names = set()
+    for key, registry in ((wall_material, WALL_MATERIALS), (floor_material, FLOOR_MATERIALS)):
+        entry = registry[key]
+        if entry is not None:
+            names.add(entry[0])
+    return sorted(names)
+
+
 # WBT rendering
 
 WBT_HEADER = """#VRML_SIM R2025a utf8
@@ -204,7 +313,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
-WorldInfo {{
+{extra_externprotos}WorldInfo {{
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
 ]
@@ -216,10 +325,14 @@ Viewpoint {{
     follow "e-puck"
 }}
 TexturedBackground {{
+  texture "{background}"
+  luminosity {luminosity}
 }}
 
 TexturedBackgroundLight {{
-  castShadows FALSE
+  texture "{background}"
+  luminosity {luminosity}
+  castShadows {cast_shadows}
 }}
 
 Solid {{
@@ -229,16 +342,8 @@ Solid {{
             translation {ax} {ay} 0
             rotation 1 0 0 0
             floorSize {floor_size} {floor_size}
-            wallAppearance PBRAppearance {{
-                baseColor {wr} {wg} {wb}
-                roughness 1
-                metalness 0
-            }}
-            floorAppearance PBRAppearance {{
-                baseColor {fr} {fg} {fb}
-                roughness 1
-                metalness 0
-            }}
+            wallAppearance {wall_appearance}
+            floorAppearance {floor_appearance}
         }}
 """
 
@@ -248,11 +353,49 @@ WALL_TMPL = """
 			rotation 1 0 0 0
 			name "wall_{c}_{r}_{kind}"
 			size {sx} {sy} {sz}
-			appearance PBRAppearance {{
-				baseColor {wr} {wg} {wb}
-				roughness 1
-				metalness 0
-			}}
+			appearance {wall_appearance}
+		}}
+"""
+
+# Purely decorative -- no boundingObject/Physics, so these can never cause a
+# collision or register on a proximity sensor, regardless of placement.
+CLUTTER_BOX_TMPL = """
+		Solid {{
+			translation {x} {y} {z}
+			rotation 0 0 1 {rot}
+			name "clutter_box_{idx}"
+			children [
+				Shape {{
+					appearance PBRAppearance {{
+						baseColor {r} {g} {b}
+						roughness 1
+						metalness 0
+					}}
+					geometry Box {{
+						size {sx} {sy} {sz}
+					}}
+				}}
+			]
+		}}
+"""
+
+CLUTTER_CYLINDER_TMPL = """
+		Solid {{
+			translation {x} {y} {z}
+			name "clutter_cylinder_{idx}"
+			children [
+				Shape {{
+					appearance PBRAppearance {{
+						baseColor {r} {g} {b}
+						roughness 1
+						metalness 0
+					}}
+					geometry Cylinder {{
+						radius {radius}
+						height {height}
+					}}
+				}}
+			]
 		}}
 """
 
@@ -266,7 +409,19 @@ E-puck {{
   customData "grid_size={n};cell_size={cell};wall_color={wr},{wg},{wb};floor_color={fr},{fg},{fb}"
   camera_width 256
   camera_height 192
+  # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
+  # side wall is visible in frame -- helps the color-fraction zone split see
+  # more context, not just a narrow forward sliver. Raised again to 1.4 after
+  # the color-fraction detector was found saturating near-solid-wall (~1.0)
+  # for most of a trial back when cells were 0.15m. Cells are now 0.5m (see
+  # DEFAULT_CELL), which changes the close-range geometry this was tuned
+  # against -- still unconfirmed against a fresh run at the new scale; check
+  # center_density in the CSV log actually ramps instead of saturating.
   camera_fieldOfView 1.4
+  # Pitched down (positive angle around Y, per the E-puck proto's own
+  # "linear camera mode" reference) so the wall/floor boundary stays in
+  # frame at close range -- level-mounted, the view saturates to all-wall
+  # regardless of true distance. Not yet empirically tuned to an exact angle.
   camera_rotation 0 1 0 0.3
   turretSlot [
     Camera {{
@@ -294,17 +449,68 @@ DEF TARGET_BALL Ball {{
 """
 
 
+def render_clutter(n, walls, exclude, cell, num_clutter, seed, wall_color):
+    """Up to `num_clutter` small decorative props (alternating box/cylinder),
+    placed in dead-end cells away from `exclude` (start/target), colored a
+    hue rotation away from the wall color so they read as clearly distinct
+    from both the walls and the red target."""
+    if num_clutter <= 0:
+        return []
+
+    candidates = dead_end_cells(n, walls, exclude=exclude)
+    rng = random.Random(f"{seed}_clutter")
+    rng.shuffle(candidates)
+    chosen = candidates[:num_clutter]
+
+    snippets = []
+    for idx, (c, r) in enumerate(chosen):
+        x, y = cell_x(c, cell), cell_y(n, r, cell)
+        if idx % 2 == 0:
+            box_color = offset_hue_color(wall_color, 0.36)  # ~130 degrees
+            size = cell * 0.22
+            snippets.append(CLUTTER_BOX_TMPL.format(
+                x=round(x, 10), y=round(y, 10), z=round(size / 2, 10),
+                rot=round(rng.uniform(-3.14159, 3.14159), 4), idx=idx,
+                r=round(box_color[0], 4), g=round(box_color[1], 4), b=round(box_color[2], 4),
+                sx=round(size, 10), sy=round(size, 10), sz=round(size, 10),
+            ))
+        else:
+            cyl_color = offset_hue_color(wall_color, 0.62)  # ~225 degrees
+            radius = cell * 0.12
+            height = cell * 0.4
+            snippets.append(CLUTTER_CYLINDER_TMPL.format(
+                x=round(x, 10), y=round(y, 10), z=round(height / 2, 10), idx=idx,
+                r=round(cyl_color[0], 4), g=round(cyl_color[1], 4), b=round(cyl_color[2], 4),
+                radius=round(radius, 10), height=round(height, 10),
+            ))
+    return snippets
+
+
 def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.71239,
                 wall_color=(0.15, 0.35, 0.75), floor_color=(0.95, 0.85, 0.88),
-                cell=DEFAULT_CELL):
+                cell=DEFAULT_CELL, wall_material='flat', floor_material='flat',
+                background='mountains', luminosity=1.0, cast_shadows=False,
+                num_clutter=0, clutter_seed=None):
     ax = ay = round(-n * cell / 2, 10)
     floor_size = round(n * cell, 10)
     vx, vy, vz = round(ax - 2 * cell, 10), ay, round(2 * cell * n, 10)
     wr, wg, wb = wall_color
     fr, fg, fb = floor_color
 
-    out = [WBT_HEADER.format(vx=vx, vy=vy, vz=vz, ax=ax, ay=ay, floor_size=floor_size,
-                              wr=wr, wg=wg, wb=wb, fr=fr, fg=fg, fb=fb)]
+    wall_appearance = appearance_snippet(wall_material, WALL_MATERIALS, wall_color)
+    floor_appearance = appearance_snippet(floor_material, FLOOR_MATERIALS, floor_color, indent="            ")
+
+    proto_names = required_appearance_protos(wall_material, floor_material)
+    extra_externprotos = "".join(
+        f'EXTERNPROTO "{APPEARANCE_PROTO_URL.format(name=name)}"\n' for name in proto_names
+    )
+
+    out = [WBT_HEADER.format(
+        vx=vx, vy=vy, vz=vz, ax=ax, ay=ay, floor_size=floor_size,
+        wall_appearance=wall_appearance, floor_appearance=floor_appearance,
+        extra_externprotos=extra_externprotos, background=background,
+        luminosity=luminosity, cast_shadows="TRUE" if cast_shadows else "FALSE",
+    )]
 
     # Outer-rim positions sit on RectangleArena's own boundary wall -- skip them.
     interior_walls = [(kind, c, r) for kind, c, r in walls
@@ -318,7 +524,11 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
             x, y, _ = s_wall_translation(n, c, r, cell)
             sx, sy, sz = cell, WALL_THICKNESS, WALL_HEIGHT
         out.append(WALL_TMPL.format(x=x, y=y, c=c, r=r, kind=kind, sx=sx, sy=sy, sz=sz,
-                                     wr=wr, wg=wg, wb=wb))
+                                     wall_appearance=wall_appearance))
+
+    seed = clutter_seed if clutter_seed is not None else f"{n}x{n}_{start}_{target}"
+    out.extend(render_clutter(n, walls, exclude={start, target}, cell=cell,
+                               num_clutter=num_clutter, seed=seed, wall_color=wall_color))
 
     ex, ey = cell_x(start[0], cell), cell_y(n, start[1], cell)
     tx, ty = cell_x(target[0], cell), cell_y(n, target[1], cell)
@@ -361,6 +571,18 @@ def main():
         p.add_argument("--floor-color", type=parse_color_arg, default=None)
         p.add_argument("--cell-size", type=float, default=DEFAULT_CELL,
                         help=f"meters per grid cell (default: {DEFAULT_CELL})")
+        p.add_argument("--wall-material", choices=sorted(WALL_MATERIALS), default="flat",
+                        help="textured wall appearance PROTO (default: flat PBRAppearance, as before)")
+        p.add_argument("--floor-material", choices=sorted(FLOOR_MATERIALS), default="flat",
+                        help="textured floor appearance PROTO (default: flat PBRAppearance, as before)")
+        p.add_argument("--background", choices=BACKGROUND_TEXTURES, default="mountains",
+                        help="TexturedBackground/TexturedBackgroundLight skybox+lighting preset")
+        p.add_argument("--luminosity", type=float, default=1.0, help="overall light level multiplier")
+        p.add_argument("--shadows", action="store_true", help="let the directional light cast shadows")
+        p.add_argument("--clutter", type=int, default=0,
+                        help="number of purely decorative props (no collision geometry) tucked into dead-end cells")
+        p.add_argument("--clutter-seed", default=None,
+                        help="seed for clutter placement/coloring (default: derived from --out)")
 
     args = parser.parse_args()
 
@@ -379,11 +601,15 @@ def main():
 
     wall_color = args.wall_color or (0.15, 0.35, 0.75)
     floor_color = args.floor_color or (0.95, 0.85, 0.88)
+    clutter_seed = args.clutter_seed or Path(args.out).stem
 
     wbt_text = render_wbt(n, walls, start, target, controller=args.controller,
                            start_rotation=args.start_rotation,
                            wall_color=wall_color, floor_color=floor_color,
-                           cell=args.cell_size)
+                           cell=args.cell_size, wall_material=args.wall_material,
+                           floor_material=args.floor_material, background=args.background,
+                           luminosity=args.luminosity, cast_shadows=args.shadows,
+                           num_clutter=args.clutter, clutter_seed=clutter_seed)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

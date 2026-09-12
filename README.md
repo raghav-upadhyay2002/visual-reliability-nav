@@ -89,9 +89,20 @@ written narrative.
 
 ```bash
 python tools/generate_maze_world.py generate --size 8 --seed 42 \
-    --out testing_worlds/test_maze_16
+    --out testing_worlds/test_maze_16 \
+    --wall-material glossy_paint --floor-material carpet_wooly \
+    --background dusk --luminosity 0.9 --shadows --clutter 2
 ```
+
+Every maze can also get its own textured wall/floor material, skybox +
+lighting preset, and a couple of purely decorative (non-collidable) clutter
+props, so worlds vary in more than just layout and flat wall/floor hue. The
+material PROTOs (`--wall-material`/`--floor-material`, see `WALL_MATERIALS`/
+`FLOOR_MATERIALS` in the script) are still tinted by `--wall-color`/
+`--floor-color`, so `ColorWallDetector`'s hue-matching keeps working the same
+way -- only the fine surface texture changes. All of this defaults to the
+original flat, untextured look if omitted.
 
 See the script's own docstring (`python tools/generate_maze_world.py --help`)
 for the `convert` mode (turning an existing `.svg` into a `.wbt`) and the
-full set of layout options.
+full set of layout/appearance options.

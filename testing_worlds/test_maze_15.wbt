@@ -5,6 +5,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Fabric.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/GlossyPaint.proto"
 WorldInfo {
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
@@ -17,10 +19,14 @@ Viewpoint {
     follow "e-puck"
 }
 TexturedBackground {
+  texture "entrance_hall"
+  luminosity 1.0
 }
 
 TexturedBackgroundLight {
-  castShadows FALSE
+  texture "entrance_hall"
+  luminosity 1.0
+  castShadows TRUE
 }
 
 Solid {
@@ -30,15 +36,11 @@ Solid {
             translation -2.0 -2.0 0
             rotation 1 0 0 0
             floorSize 4.0 4.0
-            wallAppearance PBRAppearance {
-                baseColor 0.2 0.55 0.35
-                roughness 1
-                metalness 0
+            wallAppearance Fabric {
+                colorOverride 0.2 0.55 0.35
             }
-            floorAppearance PBRAppearance {
+            floorAppearance GlossyPaint {
                 baseColor 0.95 0.9 0.98
-                roughness 1
-                metalness 0
             }
         }
 
@@ -47,11 +49,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_3_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -59,11 +59,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_6_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -71,11 +69,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_1_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -83,11 +79,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_2_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -95,11 +89,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_3_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -107,11 +99,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_4_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -119,11 +109,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_5_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -131,11 +119,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_1_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -143,11 +129,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_4_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -155,11 +139,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_6_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -167,11 +149,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_0_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -179,11 +159,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_1_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -191,11 +169,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_2_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -203,11 +179,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_3_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -215,11 +189,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_4_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -227,11 +199,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_5_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -239,11 +209,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_7_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -251,11 +219,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_4_2_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -263,11 +229,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_1_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -275,11 +239,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_6_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -287,11 +249,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_0_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -299,11 +259,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_3_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -311,11 +269,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_5_e"
 			size 0.05 0.5 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -323,11 +279,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_1_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -335,11 +289,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_4_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -347,11 +299,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_0_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -359,11 +309,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_2_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -371,11 +319,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_4_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -383,11 +329,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_5_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -395,11 +339,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_0_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -407,11 +349,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_3_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -419,11 +359,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_6_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -431,11 +369,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_2_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -443,11 +379,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_5_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -455,11 +389,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_4_3_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -467,11 +399,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_4_5_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -479,11 +409,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_4_6_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -491,11 +419,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_0_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -503,11 +429,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_2_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -515,11 +439,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_3_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -527,11 +449,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_4_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -539,11 +459,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_5_5_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -551,11 +469,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_1_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -563,11 +479,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_2_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -575,11 +489,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_3_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -587,11 +499,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_4_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -599,11 +509,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_6_6_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -611,11 +519,9 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_7_1_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
 		}
 
 		Wall {
@@ -623,11 +529,45 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_7_5_s"
 			size 0.5 0.05 0.15
-			appearance PBRAppearance {
-				baseColor 0.2 0.55 0.35
-				roughness 1
-				metalness 0
-			}
+			appearance Fabric {
+                colorOverride 0.2 0.55 0.35
+            }
+		}
+
+		Solid {
+			translation -0.75 -1.25 0.055
+			rotation 0 0 1 -0.0199
+			name "clutter_box_0"
+			children [
+				Shape {
+					appearance PBRAppearance {
+						baseColor 0.4642 0.27 0.6
+						roughness 1
+						metalness 0
+					}
+					geometry Box {
+						size 0.11 0.11 0.11
+					}
+				}
+			]
+		}
+
+		Solid {
+			translation -1.25 -3.25 0.1
+			name "clutter_cylinder_1"
+			children [
+				Shape {
+					appearance PBRAppearance {
+						baseColor 0.6 0.319 0.27
+						roughness 1
+						metalness 0
+					}
+					geometry Cylinder {
+						radius 0.06
+						height 0.2
+					}
+				}
+			]
 		}
 	]
 }
