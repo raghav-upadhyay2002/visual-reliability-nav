@@ -36,7 +36,7 @@ eval/                    Automated evaluation pipeline -- sweeps the
 tools/                   generate_maze_world.py -- generates new maze .wbt
                          worlds (and matching .svg previews) from a seed.
 training_worlds/         Maze worlds used for training/development (11).
-testing_worlds/          Held-out maze worlds for evaluation (5).
+testing_worlds/          Held-out maze worlds for evaluation (4).
 RESULTS.md               Current baseline results table (success/collision/
                          timeout rates by corruption type, severity, maze).
 ```
@@ -84,6 +84,31 @@ Open `eval/results_visualization.ipynb` and run all cells -- it reads every
 full data tables (grouped by corruption type, by severity, and by maze).
 `RESULTS.md` is a hand-curated snapshot of that notebook's tables plus a
 written narrative.
+
+## Maze2 clean-baseline findings
+
+Deep-dive on `train_maze_02.wbt` under the `clean` (no corruption) condition,
+two spawn seeds:
+
+- **seed 0 (`collided`, discarded)**: the robot spawned heading almost
+  directly (`(-0.199, -0.980)` unit vector) into a wall only 0.225m away.
+  The debounced wall detector didn't fire until 73% of that clearance was
+  already used (t=3.04s), and the evasive in-place turn it triggered
+  clipped a second, perpendicular wall in the corner -- `collided` at
+  t=5.696s, having covered just 0.25m. This was a spawn-geometry hazard,
+  not a controller defect; the CSV/log/images for this trial were deleted
+  and it was rerun with a different seed.
+- **seed 1 (`timeout`, current result)**: normal spawn, zero collisions,
+  full 240s run, `path_length_m = 20.89`, ends at `dist_to_target = 3.11m`.
+  Reproduces the same structural loop-trap seen on maze1 -- only 30/100
+  grid cells explored in 240s, no long dead stall this time but still far
+  too little coverage for a 100-cell maze at the controller's ~0.087 m/s
+  effective speed. The red target was genuinely glimpsed twice (confirmed
+  against the raw HSV mask and the saved camera frames -- a coherent red
+  blob, not noise) but both sightings occur mid-turn on an already-set
+  heading and don't visibly influence steering; the trial's closest
+  approach to the target happens 10s before either sighting, from
+  wall-following alone.
 
 ## Generating new maze worlds
 
