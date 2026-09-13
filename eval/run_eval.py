@@ -91,12 +91,14 @@ def resolve_seeds(args):
     return seeds
 
 
-def build_env(trial, trial_csv_path):
+def build_env(trial, trial_csv_path, sim_timeout_s=None):
     env = os.environ.copy()
     env["MAZE_NAV_LOG_DIR"] = str(trial_csv_path.parent)
     env["MAZE_NAV_LOG_NAME"] = trial_csv_path.name
     env["MAZE_NAV_SPAWN_SEED"] = trial.seed
     env["MAZE_NAV_AUTO_QUIT"] = "1"
+    if sim_timeout_s is not None:
+        env["MAZE_NAV_SIM_TIMEOUT_S"] = str(sim_timeout_s)
     env["MAZE_NAV_CORRUPTION"] = trial.corruption
     # read_corruption_config() int()-casts this unconditionally, even for 'clean'
     if trial.severity is None:
@@ -132,7 +134,11 @@ def parse_args():
                          help="explicit seed list; overrides --num-seeds/--seed-start")
 
     parser.add_argument("--timeout", type=float, required=True,
-                         help="per-trial wall-clock timeout in seconds")
+                         help="per-trial wall-clock timeout in seconds (safety net; kills a hung trial)")
+    parser.add_argument("--sim-timeout", type=float, default=None,
+                         help="exact simulated-time cap in seconds (MAZE_NAV_SIM_TIMEOUT_S) -- "
+                              "unlike --timeout, this doesn't depend on --mode=fast's variable "
+                              "real-time ratio. Trial still ends early on success/collision.")
 
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "eval" / "results")
     parser.add_argument("--run-name", default=None)
@@ -234,7 +240,7 @@ def main():
             continue
 
         # action == "run"
-        env = build_env(trial, trial_csv_path)
+        env = build_env(trial, trial_csv_path, sim_timeout_s=args.sim_timeout)
         result = launch_trial(
             world_path=trial.world_path,
             env=env,

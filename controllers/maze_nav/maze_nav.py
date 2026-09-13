@@ -17,14 +17,18 @@ from config import (
     TARGET_RADIUS, COLLISION_THRESHOLD, RIGHT_CAMERA_SPLIT_RATIO,
     IMAGE_SAMPLE_INTERVAL_S, IMAGE_SAVE_SIZE,
 )
-from camera_utils import get_camera_bgr
+from camera_utils import get_camera_bgr, frame_quality_metrics
 from vision import detect_target, detect_walls_status_right, WallDetector
 from vision_color import ColorWallDetector, detect_walls_status_right_color
 from navigation import decide_velocities
 from trial_logger import TrialLogger
 from spawn import randomize_spawn
 from world_meta import read_world_meta
-from corruption import apply_corruption, read_corruption_config, random_occlusion_origin
+from wall_geometry import collect_wall_boxes, nearest_wall_distance_m
+from corruption import (
+    apply_corruption, read_corruption_config, random_occlusion_origin, get_corruption_params,
+    CORRUPTION_PARAM_COLUMNS,
+)
 
 
 def main():
@@ -62,6 +66,7 @@ def main():
 
     seed = os.environ.get('MAZE_NAV_SPAWN_SEED')
     occlusion_origin = random_occlusion_origin(seed)
+    corruption_params = get_corruption_params(corruption_type, corruption_severity, occlusion_origin)
     spawned = randomize_spawn(self_node, target_node, seed=seed)
     if spawned is not None:
         start_xy, target_xy = spawned
@@ -88,9 +93,21 @@ def main():
     # share state with wall_detector, or its debounce would leak in.
     wall_detector_clean = ColorWallDetector(world_meta['wall_color']) if use_color_detection else WallDetector()
 
+    # Ground-truth (eval-only) wall geometry for a calibrated distance signal,
+    # independent of the proximity sensors' uncalibrated raw units.
+    wall_boxes = collect_wall_boxes(robot)
+    has_grid_meta = 'grid_size' in world_meta and 'cell_size' in world_meta
+
     path_length_m = 0.0
     prev_xy = start_xy
     next_image_time = 0.0
+    prev_left_density = prev_center_density = prev_right_density = prev_mean_right = None
+
+    # Optional exact simulated-time cap, independent of the eval driver's
+    # external wall-clock kill (whose real-time ratio to sim time varies run
+    # to run under --mode=fast). Unset by default -- existing behavior
+    # (run until success/collision/external kill) is unchanged.
+    sim_timeout_s = float(os.environ.get('MAZE_NAV_SIM_TIMEOUT_S', '0')) or None
 
     while robot.step(timestep) != -1:
         robot_xy = self_node.getPosition()[:2]
@@ -100,6 +117,10 @@ def main():
         dist_to_target = math.dist(robot_xy, target_pos[:2])
         ps_values = [s.getValue() for s in ps_sensors]
         collided = any(v > COLLISION_THRESHOLD for v in ps_values)
+        dist_to_nearest_wall_m = (
+            nearest_wall_distance_m(robot_xy, wall_boxes, world_meta['grid_size'], world_meta['cell_size'])
+            if has_grid_meta else ''
+        )
 
         path_length_m += math.dist(prev_xy, robot_xy)
         prev_xy = robot_xy
@@ -107,7 +128,8 @@ def main():
         print("ps values:", [round(v, 1) for v in ps_values], "collided:", collided)
 
         outcome = "success" if dist_to_target < TARGET_RADIUS else \
-                  "collided" if collided else None
+                  "collided" if collided else \
+                  "timeout" if sim_timeout_s is not None and robot.getTime() >= sim_timeout_s else None
 
         # Captured before corruption, so '*_clean' logging compares against
         # the exact frame the real pipeline saw.
@@ -137,7 +159,7 @@ def main():
               round(wall_status['center_density'], 4),
               round(wall_status['right_density'], 4))
 
-        target_visible, target_direction, mask = detect_target(img_bgr_front)
+        target_visible, target_direction, target_pixel_count, mask = detect_target(img_bgr_front)
 
         left_velocity, right_velocity = decide_velocities(
             wall_status, wall_status_right, target_visible, target_direction
@@ -146,6 +168,23 @@ def main():
 
         left_motor.setVelocity(left_velocity)
         right_motor.setVelocity(right_velocity)
+
+        # Temporal instability of the actuated signal -- '' on the very
+        # first step, when there's no prior frame to compare against.
+        left_density_delta = '' if prev_left_density is None else wall_status['left_density'] - prev_left_density
+        center_density_delta = '' if prev_center_density is None else wall_status['center_density'] - prev_center_density
+        right_density_delta = '' if prev_right_density is None else wall_status['right_density'] - prev_right_density
+        mean_right_delta = '' if prev_mean_right is None else wall_status_right['mean_right'] - prev_mean_right
+        prev_left_density = wall_status['left_density']
+        prev_center_density = wall_status['center_density']
+        prev_right_density = wall_status['right_density']
+        prev_mean_right = wall_status_right['mean_right']
+
+        # Generic, detector-independent image-quality signals -- eval/research
+        # only, kept outside the timed decision block above like the other
+        # '*_clean' computations below.
+        frame_sharpness, frame_brightness_mean, frame_brightness_std, frame_saturation_mean = \
+            frame_quality_metrics(img_bgr_front)
 
         # Same detectors on the pre-corruption frame, never actuated --
         # labels how much corruption changed the decision at this frame.
@@ -156,10 +195,12 @@ def main():
             )
         else:
             wall_status_right_clean = detect_walls_status_right(img_bgr_right_clean, split_ratio=RIGHT_CAMERA_SPLIT_RATIO)
-        target_visible_clean, target_direction_clean, _ = detect_target(img_bgr_front_clean)
+        target_visible_clean, target_direction_clean, target_pixel_count_clean, _ = detect_target(img_bgr_front_clean)
         left_velocity_clean, right_velocity_clean = decide_velocities(
             wall_status_clean, wall_status_right_clean, target_visible_clean, target_direction_clean
         )
+        frame_sharpness_clean, frame_brightness_mean_clean, frame_brightness_std_clean, frame_saturation_mean_clean = \
+            frame_quality_metrics(img_bgr_front_clean)
 
         # Periodically save the frames perception actually saw (post-corruption).
         sim_time_now = robot.getTime()
@@ -178,28 +219,39 @@ def main():
             cv2.imwrite(front_edge_abs, cv2.resize(wall_status['edges'], IMAGE_SAVE_SIZE))
             cv2.imwrite(right_edge_abs, cv2.resize(wall_status_right['edges'], IMAGE_SAVE_SIZE))
 
+        def r(x, ndigits):
+            """round() that passes '' (missing-value marker) straight through."""
+            return x if x == '' else round(x, ndigits)
+
         logger.log_row([
             round(robot.getTime(), 3),
             wall_status['wall_ahead'], wall_status['wall_left'], wall_status['wall_front_right'],
             wall_status_right['wall_right'],
             round(wall_status['left_density'], 5), round(wall_status['center_density'], 5),
             round(wall_status['right_density'], 5), round(wall_status_right['mean_right'], 3),
-            target_visible, target_direction,
+            r(left_density_delta, 5), r(center_density_delta, 5), r(right_density_delta, 5), r(mean_right_delta, 3),
+            target_visible, target_direction, target_pixel_count,
             left_velocity, right_velocity,
+            round(frame_sharpness, 2), round(frame_brightness_mean, 2),
+            round(frame_brightness_std, 2), round(frame_saturation_mean, 2),
             round(dist_to_target, 4), collided, outcome or '',
             round(start_xy[0], 4), round(start_xy[1], 4),
             round(target_xy[0], 4), round(target_xy[1], 4),
             corruption_type, corruption_severity,
+            *[corruption_params[col] for col in CORRUPTION_PARAM_COLUMNS],
             round(robot_xy[0], 4), round(robot_xy[1], 4), round(robot_heading, 4),
             *[round(v, 1) for v in ps_values],
+            r(dist_to_nearest_wall_m, 4),
             round(path_length_m, 4),
             front_image_path, right_image_path, front_edge_image_path, right_edge_image_path,
             wall_status_clean['wall_ahead'], wall_status_clean['wall_left'], wall_status_clean['wall_front_right'],
             wall_status_right_clean['wall_right'],
             round(wall_status_clean['left_density'], 5), round(wall_status_clean['center_density'], 5),
             round(wall_status_clean['right_density'], 5), round(wall_status_right_clean['mean_right'], 3),
-            target_visible_clean, target_direction_clean,
+            target_visible_clean, target_direction_clean, target_pixel_count_clean,
             left_velocity_clean, right_velocity_clean,
+            round(frame_sharpness_clean, 2), round(frame_brightness_mean_clean, 2),
+            round(frame_brightness_std_clean, 2), round(frame_saturation_mean_clean, 2),
             round(decision_latency_ms, 4),
         ])
 

@@ -15,8 +15,10 @@ from config import (
 
 
 def detect_target(img_bgr):
-    """Find the red target. Returns (found, direction, mask) where direction
-    is 'left'/'center'/'right' (None if not found)."""
+    """Find the red target. Returns (found, direction, pixel_count, mask)
+    where direction is 'left'/'center'/'right' (None if not found) and
+    pixel_count is the raw red-mask pixel count -- a continuous confidence
+    signal, since 'found' is just pixel_count thresholded at 50."""
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
 
     # Red wraps around hue 0/180, so two ranges are needed.
@@ -43,9 +45,9 @@ def detect_target(img_bgr):
         else:
             direction = 'center'
 
-        return True, direction, mask
+        return True, direction, pixel_count, mask
     else:
-        return False, None, mask
+        return False, None, pixel_count, mask
 
 
 def detect_edges(img_bgr):
