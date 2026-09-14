@@ -207,3 +207,67 @@ indistinguishable ranges under this maze's specific lighting/material combinatio
 - Flag mazes using this wall appearance PROTO (or any material whose in-engine rendered hue swings
   this much) for regeneration with a non-textured/flat-color appearance, since color-based
   detection fundamentally depends on the rendered color being stable and predictable.
+
+---
+
+# maze9 collision: brightness/shadow shift during a turn fakes out the density signal
+
+**Source:** `manual_runs/manual-20260913_171800.csv` (train_maze_09, 104.4s manual-driven trial),
+matched to `Recording 2026-09-13 172007.mp4` via the on-screen sim-time counter and console log.
+
+## Two separate findings from this run
+
+### 1. Target never detected — but not because it was misread as floor
+
+`target_pixel_count` is exactly **0 for all 3263 frames** of the full 104s trial — the target's
+red color was never seen, not even one pixel. Checking why: the closest the robot ever got to
+the target was 1.25m, and even at that closest point the target's bearing was **87.5° off the
+robot's heading** — well outside the front camera's field of view the entire time. So this isn't
+a color-confusion bug specific to maze9; the target simply never entered the camera's view,
+because the wall-following path never pointed toward it. Matches the project's known baseline
+finding that the target detector essentially never fires under clean conditions across the whole
+dataset (see `memory/project_ral_reliability_paper.md`) — this run is a fresh confirmation of
+that same behavior, not a new mechanism.
+
+### 2. Collision: a shadow-to-lit transition during the turn released it too early
+
+| t (s) | wall_front_right | L/C/R density | brightness | dist_to_wall |
+|---|---|---|---|---|
+| 102.59 | **True** (clean trigger) | 0.40/0.59/0.74 | 69.2 (dark) | 0.056m |
+| 103.04 | True (holding) | 0.15/0.48/0.72 | 84.5 | 0.050m |
+| 103.68 | True (holding) | 0.17/0.11/0.44 | 141.7 | 0.043m |
+| 103.84 | True (hold expires) | 0.15/0.11/0.38 | 149.4 | 0.043m |
+| 103.87 | **False** — both wheels jump to full speed | 0.15/0.11/0.37 | 149.5 | 0.043m |
+| 104.42 | False | 0.17/0.12/0.43 | 142.2 | **0.038m (collision)** |
+
+The turn triggered correctly and early, on a clean, unambiguous reading (0.74 right-density at
+5.6cm clearance). Over the 1.28s the turn held, the frame brightened from 69 to 149 as the robot
+rotated — confirmed visually in the saved frames (`t0102.432s_front.png` vs.
+`t0103.968s_front.png`): same corner, but a clear shadow-to-lit transition. As it brightened, all
+three zone densities collapsed (right zone: 0.74 -> 0.38) because the wall's color washes out at
+higher brightness — the same overexposure effect found in the maze3 and maze5 writeups above.
+Once the fixed-length turn-hold timer expired, the detector read "no wall" (density had
+genuinely dropped under 0.45 by then) and released the turn back to full speed — but real
+clearance had barely moved in that whole window (5.6cm -> 4.3cm). The corner hadn't actually
+opened up; the brightening view faked the color mask into reporting a clear path. Collision
+followed 0.54s later.
+
+## Why this matters
+
+Refines the maze9 entry already in `memory/project_wall_detector_corner_blindspot.md` (previously
+attributed purely to "no reverse maneuver in a tight corner, turning in place can't create
+clearance"). That's still true, but this run adds the missing piece for *why* the turn gave up
+early: a real illumination shift mid-turn caused the density signal to report false progress,
+triggering an early release of a turn that hadn't actually solved the corner.
+
+## Fix candidates (not yet implemented)
+
+- Gate the turn-hold's expiry on clearance actually increasing (via a smoothed density trend or
+  the ground-truth-free geometric cues already discussed above), not just on density crossing
+  back under threshold — so a brightness-driven density drop can't be mistaken for a solved
+  corner.
+- Normalize each zone's density by the frame's own brightness before comparing to
+  `WALL_FRAC_THRESHOLD`, so a lighting change alone can't move a reading across the gate.
+- Separately: give the target-seeking behavior some way to look toward the target periodically
+  (rather than only ever facing forward along the wall-following path), since the target
+  currently has no chance of entering view under this control scheme regardless of corruption.
