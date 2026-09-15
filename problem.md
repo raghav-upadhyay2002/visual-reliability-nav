@@ -271,3 +271,120 @@ triggering an early release of a turn that hadn't actually solved the corner.
 - Separately: give the target-seeking behavior some way to look toward the target periodically
   (rather than only ever facing forward along the wall-following path), since the target
   currently has no chance of entering view under this control scheme regardless of corruption.
+
+---
+
+# maze10 confirmation: navigation worked, but the clutter-color risk is real
+
+**Source:** `manual_runs/manual-20260914_194039.csv` (train_maze_10, 122.2s manual-driven trial,
+no collision), matched to `Recording 2026-09-14 194133.mp4`. User's own read after watching the
+video: "worked as intended, only issue is the object looks red."
+
+## What the data confirms
+
+Both halves of that read check out:
+
+- **Navigation worked cleanly this run.** `collided=False` for the entire 122.2s trial, the robot
+  passed within 0.61m of `clutter_box_0` at closest approach and avoided it without incident, and
+  wall-following stayed steady throughout (`wall_right=True, mean=1.0`, no erratic gating).
+- **The "looks red" observation is not just a visual impression — it's the literal detection
+  band.** `clutter_box_0`'s defined color (`baseColor 0.6 0.27 0.3492`) computes to **hue 173**,
+  which sits squarely inside `detect_target`'s own red-detection range (`[170, 180]`). This is
+  the same mechanism already documented for maze10 above (a fixed hue-rotation used to generate
+  clutter color from the wall color, landing in the red band for this maze's wall hue) — this
+  run is a second, independent confirmation of the same root cause via a completely different
+  trial.
+- This run didn't actually trigger a false chase (`target_pixel_count` stayed 0 even at the
+  0.61m closest approach) — so whether the bug manifests as an actual chase-and-collide (as it
+  did in the seeded-audit trial documented above) looks approach-angle/seed dependent, not
+  guaranteed every time the robot passes nearby.
+
+## Why this matters
+
+Independent confirmation, from a different run/session, that the clutter color for maze10 sits
+inside the target's own detection band — not a one-off artifact of the seeded-audit trial.
+Reinforces that the fix is a color/generation-formula change (as already recommended above),
+not something that will go away with a different spawn or seed.
+
+---
+
+# maze7 confirmation: permanent spin-lock, floor reads as wall in every direction
+
+**Source:** `manual_runs/manual-20260914_200712.csv` (train_maze_07, 39s manual-driven trial,
+never collides, never moves), matched to `Recording 2026-09-14 200722.mp4` via the console log
+and on-screen sim clock.
+
+## What the data confirms
+
+Fresh, independent reproduction of the maze7 spin-lock already documented in the audit memory:
+
+- Robot stays frozen in a ~5cm box (`robot_x` -3.26..-3.21, `robot_y` -3.25..-3.20) for the
+  entire 39s trial. `left_velocity=0.0` for 99.9% of frames, `right_velocity` locked at 5.0 —
+  permanent turn-in-place. Total unwrapped heading rotation: **32.6 rad (~5.2 full turns)**.
+- `wall_ahead=True` for 99.9% of frames, with all three zone densities pinned at **0.94-1.0**
+  (i.e. "100% wall" in every direction it faces).
+- The saved front-camera frames show mostly **open floor** — visually nothing like a boxed-in
+  cell.
+
+Isolated the floor region from a saved frame and recomputed the actual color mask directly:
+
+| Region | Median Hue | Median Saturation |
+|---|---|---|
+| Floor (`floor_color=0.82,0.95,0.95`) | **101** | 61 |
+| Wall's expected band (`wall_color=0.1,0.5,0.55`, nominal hue 93) | [81, 105] | ≥40 required |
+
+Floor hue (101) sits *inside* the wall's own tolerance band, and floor saturation (61) clears the
+`MIN_SATURATION=40` floor-exclusion gate easily — so 100% of the floor patch's pixels pass the
+wall mask. Recomputing the mask on the full saved frame gives L/C/R = 1.0/1.0/0.86, matching the
+logged 0.94-1.0 almost exactly.
+
+Same root cause as the seeded-audit finding (cause #6: wall/floor colors insufficiently
+separated once actually rendered) — this is a second, independent confirmation on a fresh
+manual session, not a one-off.
+
+## One extra detail
+
+The console log shows `Target detected! Direction: right` firing correctly several times during
+the spin — the real target ball does rotate into the camera's view periodically, and the target
+detector itself works fine here. The robot just never acts on it, because the false
+`wall_ahead=True` signal keeps navigation stuck in avoidance mode the whole time.
+
+## Why this matters
+
+Confirms the maze7 spin-lock is reproducible outside the original seeded-audit trials, on a
+completely different session/date — strengthens the case that this is a deterministic
+consequence of this maze's specific wall/floor color pair rather than a rare seed-dependent
+fluke.
+
+---
+
+# maze11 confirmation: same spin-lock, baked into the raw customData colors
+
+**Source:** `manual_runs/manual-20260914_201504.csv` (train_maze_11, 56s manual-driven trial,
+never collides, never moves), matched to `Recording 2026-09-14 201704.mp4`.
+
+## What the data confirms
+
+Same signature as maze7, same root cause family, on a different maze:
+
+- Frozen in a ~5cm box the entire 56s trial, `left_velocity=0.0` for 99.9% of frames,
+  `wall_ahead=True` 99.9%, **~7.4 full rotations** spun in place.
+- The saved front frame shows mostly open (dark, cobblestone-textured) floor — yet logged
+  densities read 0.62/0.77/0.81, all comfortably above `WALL_FRAC_THRESHOLD=0.45`.
+
+Unlike maze7 (where the miscalibration only appeared once actually rendered in-engine), maze11's
+bug is baked directly into the raw `customData` colors — no rendering surprises needed:
+
+| | Hue | Saturation |
+|---|---|---|
+| Wall (`wall_color=0.28,0.3,0.35`) | 112, band `[100,124]` | 52 |
+| Floor (`floor_color=0.15,0.15,0.25`), nominal | **120** (inside the wall's band) | **101** (far above the 40 floor) |
+
+The maze generator picked a floor color that was never going to be separable from this wall
+color, even before any lighting/rendering is applied.
+
+## Why this matters
+
+Second independent confirmation (after maze7) that this class of bug is a genuine maze-generation
+defect — the random wall/floor color picker has no check keeping the two colors far enough apart
+in hue+saturation space — rather than something tied to a specific seed or rendering quirk.
