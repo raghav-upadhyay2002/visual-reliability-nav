@@ -15,6 +15,8 @@ import os
 import random
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -148,6 +150,10 @@ def parse_args():
                          help="cap trials LAUNCHED this invocation (sweep resumes next time)")
     parser.add_argument("--shuffle", nargs="?", type=int, const=0, default=None,
                          help="randomize execution order; optional seed (default 0 if flag given with no value)")
+    parser.add_argument("--jobs", type=int, default=1,
+                         help="run this many Webots trials concurrently (default: 1, sequential). "
+                              "Each job is a separate headless webots-bin.exe process; size to your "
+                              "CPU core count, leaving headroom for the OS and this process.")
     parser.add_argument("--webots-bin", default=WEBOTS_BIN_DEFAULT)
     parser.add_argument("--allow-running-webots", action="store_true",
                          help="bypass the preflight abort on already-running Webots processes")
@@ -209,13 +215,22 @@ def main():
     counts = {"skip": 0, "recover": 0, "run": 0}
     launched = 0
     total = len(trials)
+    summary_lock = threading.Lock()
 
+    def append_summary_safe(record):
+        with summary_lock:
+            append_summary(summary_path, record)
+
+    # Classify every trial up front (cheap, filesystem-only) so --jobs can
+    # dispatch the "run" ones to a pool while skip/recover stay handled
+    # inline in original order, same as the sequential path always did.
+    to_run = []  # (i, trial, trial_id, trial_csv_path, stdout_log_path, label)
     for i, trial in enumerate(trials, 1):
         trial_id = trial.trial_id()
         trial_csv_path = trials_dir / f"{trial_id}.csv"
         action = classify_trial(trial_id, trial_csv_path, done_ids, args.force)
 
-        if action == "run" and args.max_trials is not None and launched >= args.max_trials:
+        if action == "run" and args.max_trials is not None and launched + len(to_run) >= args.max_trials:
             continue  # leave unrecorded so the next invocation picks it up
 
         counts[action] += 1
@@ -224,10 +239,7 @@ def main():
             continue
 
         stdout_log_path = logs_dir / f"{trial_id}.stdout.log"
-        if trial.severity is None:
-            severity_text = "na"
-        else:
-            severity_text = trial.severity
+        severity_text = "na" if trial.severity is None else trial.severity
         label = f"[{i}/{total}] {trial.world_stem} | {trial.corruption} sev{severity_text} | seed{trial.seed}"
 
         if action == "skip":
@@ -235,12 +247,16 @@ def main():
 
         if action == "recover":
             record = build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path)
-            append_summary(summary_path, record)
+            append_summary_safe(record)
             print(f"{label} -> recovered: {record['outcome']}")
             continue
 
-        # action == "run"
+        to_run.append((trial, trial_csv_path, stdout_log_path, label))
+
+    def run_one(item):
+        trial, trial_csv_path, stdout_log_path, label = item
         env = build_env(trial, trial_csv_path, sim_timeout_s=args.sim_timeout)
+        on_tick = None if args.jobs > 1 else print_progress
         result = launch_trial(
             world_path=trial.world_path,
             env=env,
@@ -248,14 +264,30 @@ def main():
             stdout_log_path=stdout_log_path,
             webots_bin=args.webots_bin,
             repo_root=REPO_ROOT,
-            on_tick=print_progress,
+            on_tick=on_tick,
             on_tick_label=label,
         )
         record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result)
-        append_summary(summary_path, record)
-        launched += 1
-        print(f"\r{label} -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)"
-              + " " * 20)
+        return label, record, result
+
+    if not args.dry_run and to_run:
+        if args.jobs <= 1:
+            for item in to_run:
+                label, record, result = run_one(item)
+                append_summary_safe(record)
+                launched += 1
+                print(f"\r{label} -> {record['outcome']}  (wall_clock={result['wall_clock_s']:.1f}s)"
+                      + " " * 20)
+        else:
+            print(f"Running with --jobs {args.jobs} (concurrent Webots processes)...")
+            with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                futures = {pool.submit(run_one, item): item for item in to_run}
+                for future in as_completed(futures):
+                    label, record, result = future.result()
+                    append_summary_safe(record)
+                    launched += 1
+                    print(f"[{launched}/{len(to_run)}] {label} -> {record['outcome']}  "
+                          f"(wall_clock={result['wall_clock_s']:.1f}s)")
 
     if args.dry_run:
         dry_run_prefix = "Dry run -- "

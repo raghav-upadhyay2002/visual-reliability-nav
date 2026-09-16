@@ -20,6 +20,7 @@ from config import (
 from camera_utils import get_camera_bgr, frame_quality_metrics
 from vision import detect_target, detect_walls_status_right, WallDetector
 from vision_color import ColorWallDetector, detect_walls_status_right_color
+from vision_color_relative import RelativeColorWallDetector, detect_walls_status_right_relative
 from navigation import decide_velocities
 from trial_logger import TrialLogger
 from spawn import randomize_spawn
@@ -61,6 +62,13 @@ def main():
     corruption_type, corruption_severity = read_corruption_config()
     print('Corruption condition:', corruption_type, 'severity:', corruption_severity)
 
+    # Baseline 1 (fixed absolute thresholds) vs Baseline 2 (per-frame relative
+    # saturation floor, see vision_color_relative.py) -- only meaningful when
+    # color detection is active; worlds without a wall_color always fall back
+    # to the edge-density detector regardless of this setting.
+    detector_variant = os.environ.get('MAZE_NAV_DETECTOR', 'absolute')
+    print('Detector variant:', detector_variant)
+
     target_node = robot.getFromDef("TARGET_BALL")
     self_node = robot.getSelf()
 
@@ -83,15 +91,31 @@ def main():
     # without it fall back to the edge-density/brightness detectors.
     world_meta = read_world_meta(self_node)
     use_color_detection = 'wall_color' in world_meta
-    if use_color_detection:
-        wall_detector = ColorWallDetector(world_meta['wall_color'])
-        right_wall_hue = wall_detector.wall_hue
-    else:
-        wall_detector = WallDetector()
+
+    def make_wall_detector():
+        if not use_color_detection:
+            return WallDetector()
+        if detector_variant == 'relative':
+            return RelativeColorWallDetector(world_meta['wall_color'])
+        return ColorWallDetector(world_meta['wall_color'])
+
+    wall_detector = make_wall_detector()
+    right_wall_hue = wall_detector.wall_hue if use_color_detection else None
 
     # Separate instance for the clean-frame reliability labels -- must not
     # share state with wall_detector, or its debounce would leak in.
-    wall_detector_clean = ColorWallDetector(world_meta['wall_color']) if use_color_detection else WallDetector()
+    wall_detector_clean = make_wall_detector()
+
+    def detect_right_walls(img_bgr_right):
+        if not use_color_detection:
+            return detect_walls_status_right(img_bgr_right, split_ratio=RIGHT_CAMERA_SPLIT_RATIO)
+        if detector_variant == 'relative':
+            return detect_walls_status_right_relative(
+                img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
+            )
+        return detect_walls_status_right_color(
+            img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
+        )
 
     # Ground-truth (eval-only) wall geometry for a calibrated distance signal,
     # independent of the proximity sensors' uncalibrated raw units.
@@ -145,12 +169,7 @@ def main():
         img_bgr_right = apply_corruption(img_bgr_right_clean, corruption_type, corruption_severity, occlusion_origin)
 
         wall_status = wall_detector.update(img_bgr_front)
-        if use_color_detection:
-            wall_status_right = detect_walls_status_right_color(
-                img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
-            )
-        else:
-            wall_status_right = detect_walls_status_right(img_bgr_right, split_ratio=RIGHT_CAMERA_SPLIT_RATIO)
+        wall_status_right = detect_right_walls(img_bgr_right)
 
         print("vision-> wall_ahead:", wall_status['wall_ahead'],
               "wall_left:", wall_status['wall_left'],
@@ -189,12 +208,7 @@ def main():
         # Same detectors on the pre-corruption frame, never actuated --
         # labels how much corruption changed the decision at this frame.
         wall_status_clean = wall_detector_clean.update(img_bgr_front_clean)
-        if use_color_detection:
-            wall_status_right_clean = detect_walls_status_right_color(
-                img_bgr_right_clean, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
-            )
-        else:
-            wall_status_right_clean = detect_walls_status_right(img_bgr_right_clean, split_ratio=RIGHT_CAMERA_SPLIT_RATIO)
+        wall_status_right_clean = detect_right_walls(img_bgr_right_clean)
         target_visible_clean, target_direction_clean, target_pixel_count_clean, _ = detect_target(img_bgr_front_clean)
         left_velocity_clean, right_velocity_clean = decide_velocities(
             wall_status_clean, wall_status_right_clean, target_visible_clean, target_direction_clean

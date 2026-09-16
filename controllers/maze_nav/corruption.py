@@ -97,13 +97,14 @@ def _occlusion(img_bgr, severity, origin=(0.0, 0.0)):
 
 
 def _noise_params(severity):
-    return {1: {'std': 0.06}, 2: {'std': 0.12}, 3: {'std': 0.2}, 4: {'std': 0.3}, 5: {'std': 0.45}}[severity]
+    return {1: {'noise_std': 0.06}, 2: {'noise_std': 0.12}, 3: {'noise_std': 0.2},
+            4: {'noise_std': 0.3}, 5: {'noise_std': 0.45}}[severity]
 
 
 def _noise(img_bgr, severity):
     """Multiplicative speckle noise (proportional to pixel intensity),
     matching ImageNet-C's speckle-noise convention."""
-    std = _noise_params(severity)['std']
+    std = _noise_params(severity)['noise_std']
     noise = np.random.normal(0, std, img_bgr.shape)
     out = img_bgr.astype(np.float32) * (1 + noise)
     return np.clip(out, 0, 255).astype(np.uint8)

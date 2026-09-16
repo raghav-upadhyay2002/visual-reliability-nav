@@ -388,3 +388,131 @@ color, even before any lighting/rendering is applied.
 Second independent confirmation (after maze7) that this class of bug is a genuine maze-generation
 defect — the random wall/floor color picker has no check keeping the two colors far enough apart
 in hue+saturation space — rather than something tied to a specific seed or rendering quirk.
+
+---
+
+# Tried and rejected: classical CV replacements for the color mask (offline test only)
+
+**Motivation:** maze7/maze11's spin-lock and maze6's total detection failure are all
+color-mask problems. Before touching maze colors or detector thresholds, tested whether two
+classical CV pipelines could replace `ColorWallDetector` outright: (1) Canny edge detection ->
+morphological dilation -> Hough Line Transform, (2) thresholding -> morphological closing ->
+contour detection. Tested offline against representative saved frames from every maze already
+investigated (maze3, 5, 6, 7, 9, 10, 11) -- no Webots simulation time spent, just the existing
+saved PNGs run through both pipelines in a scratch script.
+
+## Pipeline A (Canny -> dilate -> Hough): rejected, fails in the worst possible way
+
+| Frame | Ground truth | L/C/R line density |
+|---|---|---|
+| maze5, point-blank collision (wall fills 100% of frame) | Wall, as close as physically possible | 0.000 / 0.000 / 0.000 |
+| maze7, open-floor frame (the spin-lock bug) | No wall nearby | 0.366 / 0.274 / 0.096 |
+
+Backwards on both ends. A flat wall filling the entire frame has almost no texture/contrast left
+to form Canny edges from -- confirms in numbers what `vision.py`'s own docstring already warned
+about (edge detection "stopped working once every wall became a flat, unshaded color"). Meanwhile
+maze7's actual open floor has more visible texture than a real wall does, so it generates *more*
+Hough lines than a wall would -- exact same false-positive-on-floor bug we're trying to fix,
+just reached through a different signal.
+
+## Pipeline B (threshold -> morphological close -> contour): better, still not sufficient
+
+| Frame | Ground truth | L/C/R wall-region fraction |
+|---|---|---|
+| maze5, point-blank collision | Wall, point-blank | 0.878 / 0.910 / 0.908 (correct) |
+| maze9, tight corner | Real close wall | 0.736 / 0.818 / 0.900 (correct) |
+| maze7, open-floor frame | No wall nearby | 0.500 / 0.440 / 0.176 (false positive) |
+| maze11, open-floor frame | No wall nearby | 0.345 / 0.309 / 0.286 (false positive) |
+
+Correctly reads point-blank/close walls as strongly "wall" (something Pipeline A completely
+fails at). But Otsu thresholding produces two classes with no inherent label for which one is
+"wall" -- unlike `ColorWallDetector`, which has `customData`'s wall color as a ground-truth
+reference to check against. The quick class-selection heuristic tried here (whichever region
+touches the top of the frame) isn't reliable enough to avoid picking the floor's own large flat
+region on exactly the two mazes (7, 11) this was meant to fix.
+
+## Decision
+
+Neither classical pipeline is a clean drop-in replacement, and iterating further on hand-crafted
+heuristics (better class-selection rules, adaptive thresholding, etc.) has diminishing expected
+value here -- the user's call: defer a real fix for this class of bug to **Baseline 3**, a
+learned perception approach (transformer / deep learning / reinforcement learning based), rather
+than continuing to hand-tune classical CV. The maze7/maze11/maze6 color-mask bugs stay open in
+the meantime, tracked as-is above and in `memory/project_wall_detector_corner_blindspot.md`.
+
+# Baseline 2 (RelativeColorWallDetector) collides more than Baseline 1 across almost every condition
+
+**Source:** full 792-trial corruption sweep, both detectors, `eval/results/baseline1_full_corruption_sweep/`
+and `eval/results/baseline2_full_corruption_sweep/` (2026-09-15), cross-checked by recomputing both
+masks directly on saved right-camera frames (`eval/results/*/trials/images/`).
+
+## Symptom
+
+Aggregate outcome across all 792 trials: Baseline1 (absolute, fixed `MIN_SATURATION=40`) collides in
+581/792 (73.4%), times out in 210/792. Baseline2 (relative, 25th-percentile-of-candidates saturation
+floor) collides in 700/792 (88.4%), times out in only 92/792. Baseline2 is mostly converting
+Baseline1's timeouts into collisions, not into successes. The effect is present even on **clean**
+frames (no corruption at all): 12/22 vs 19/22 collided. In every one of the 7 clean trials where the
+two baselines' outcomes differ, it is always B1=timeout / B2=collided, never the reverse, and B2's
+minimum wall clearance in those trials is consistently tighter (e.g. train_maze_01-clean-seed0: B1
+bottoms out at 0.059m and recovers indefinitely; B2 crosses to 0.039m and collides).
+
+Per corruption type, B2's collision rate is higher than B1's in every type except `brightness_contrast`
+(where B2 is *lower*, 80.0% vs 90.0% -- see mechanism below, this is the one case that confirms the
+design intent actually works). The starkest gap is on `defocus_blur`/`motion_blur` (B1 ~50% collision,
+i.e. mostly timeouts, vs B2 ~83-85%) -- corruption types that don't touch hue/saturation at all, which
+rules out any corruption-interaction explanation and points to something structural in the relative
+detector itself.
+
+## Root cause (confirmed by recomputing both masks pixel-for-pixel on saved frames)
+
+`_relative_color_mask()` (`vision_color_relative.py`) sets each frame's saturation floor to the
+25th percentile of that frame's own hue-matching *candidate* pixels, on the assumption that the
+bottom of that population is floor/noise, not genuine wall. That assumption only holds if the
+candidate population actually contains a meaningful low-saturation noise tail. Checking the wall
+colors used by all 11 training mazes on their first clean frame shows it usually doesn't: 10 of 11
+mazes have candidate-pixel saturation *medians* of 91-173 (out of 255) -- these wall colors are
+already vivid/highly saturated by construction. Taking the 25th percentile of a population like
+that lands at 89-171, i.e. **far above** the fixed 40 floor -- not because it's trimming noise, but
+because it's cutting a genuine bottom quartile of real (if slightly less-saturated, e.g.
+grazing-angle or partially-lit) wall pixels, every single frame:
+
+| maze | wall RGB | candidate median sat | B2's picked floor | fixed_frac | relative_frac |
+|---|---|---|---|---|---|
+| train_maze_01 | (0.15,0.35,0.75) | 165 | 163 | 0.987 | 0.798 |
+| train_maze_02 | (0.45,0.15,0.65) | 150 | 148 | 0.991 | 0.895 |
+| train_maze_03 | (0.10,0.55,0.50) | 155 | 153 | 0.987 | 0.743 |
+| train_maze_05 | (0.45,0.50,0.15) | 136 | 121 | 0.990 | 0.759 |
+| train_maze_07 | (0.10,0.50,0.55) | 173 | 171 | 1.000 | 0.834 |
+| train_maze_09 | (0.15,0.45,0.20) | 144 | 142 | 0.983 | 0.879 |
+| train_maze_10 | (0.30,0.40,0.55) | 91  | 89  | 0.978 | 0.778 |
+| train_maze_06 | (0.40,0.20,0.60) | 43  | 38  | 0.054 | 0.064 (already a known separate bug -- see below) |
+
+This directly and consistently produces a weaker `right_density`/`mean_right` signal for Baseline2
+(confirmed in aggregate: mean `mean_right` 0.450 for B1 vs 0.386 for B2 across all 792 trials), which
+means the debounced `wall_right`/`wall_front_right` flags cross `WALL_FRAC_THRESHOLD=0.45` later and
+less often, letting the robot creep measurably closer to the wall before any correction -- exactly
+what the per-trial clearance comparison shows.
+
+**The one case where this design is a net win, and it's exactly the case it was built for:**
+`brightness_contrast` desaturates the whole frame (`s_factor` as low as 0.15 at severity 5). On a
+sampled train_maze_01 frame at severity 5, the fixed detector reads **0.0% wall pixels** (every
+candidate is below the fixed 40 floor -- total blindness) while the relative detector's floor adapts
+down to 25 and still reads 96.0% wall pixels correctly. This is the one corruption type where B2
+beats B1 in the aggregate table (80.0% vs 90.0% collision) -- proof the adaptive-floor idea is sound
+in the regime it targets (severe desaturation), but actively counterproductive in the far more common
+regime (normally-saturated frames), because the maze wall colors are already saturated enough that
+there's no noise tail to trim in the first place.
+
+`train_maze_06`'s tiny candidate-pixel count (410 px, vs ~4900-5000 for most other mazes) and its
+floor landing near/below 40 is the previously-documented total-color-mask-failure bug (see the
+"Tried and rejected" section above / `project_wall_detector_corner_blindspot.md`) -- a different,
+already-known root cause, not this one.
+
+## Not yet fixed
+
+This is a diagnosis only, not a fix. Candidate directions for a future iteration (not implemented):
+lower the percentile (e.g. 5-10th instead of 25th) so it only trims genuine outliers; cap the floor
+at or near the fixed 40 rather than letting it float arbitrarily high; or derive the floor from the
+whole frame's saturation distribution (the originally-planned design) rather than the hue-matched
+candidates only, so it no longer inherits the candidate population's own high baseline saturation.
