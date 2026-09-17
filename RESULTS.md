@@ -34,9 +34,17 @@ camera problems, the robot's navigation is already unreliable.
   specific, already-documented bug (see `problem.md`) — for example maze 3's robot slowly drifts
   into the wall it's supposed to be following, and maze 6's wall color becomes very hard for the
   camera to pick out from the floor.
-- **Never crashes, but never finishes either:** maze 1, maze 4, maze 7. The robot just drives
-  around forever without a crash. Maze 7 is the single safest maze — the robot never even gets
-  close to a wall during the whole run.
+- **Never crashes, but never finishes either — actually driving around:** maze 1, maze 4. The
+  robot wanders/wall-follows the whole time without a crash, but also without reaching the
+  target.
+- **Never crashes, but only because it's frozen, not because it's driving well:** maze 7. This
+  one is not a safe-navigation success — the robot's left wheel locks to 0 speed after the first
+  few seconds and it spins in place in a ~5cm box for the rest of the run (confirmed directly in
+  the logs: `left_velocity=0.0`, position barely changes, for the remaining ~34 seconds). The
+  camera misreads the open floor as "wall in every direction," so the robot thinks it's boxed in
+  everywhere and just keeps turning forever. It never gets close to a real wall for the same
+  reason it never gets anywhere else either: it's stuck. See `problem.md`'s "maze7 confirmation"
+  section.
 - **Depends on the run:** maze 2, maze 8, maze 10, maze 11 — one of the two runs crashes, the
   other times out. The outcome depends on where the robot starts.
 
