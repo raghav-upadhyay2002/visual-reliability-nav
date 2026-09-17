@@ -199,104 +199,141 @@ direction, structurally cannot reach. Full pixel-level evidence for all of this 
 
 ## Question 4: Can we detect a navigation decision becoming unreliable before it fails?
 
-**Short answer: yes. A model using the robot's own perception readings plus its recent action
-history clearly beats simple "it's dark" or "it's blurry" warning rules, catches 90-100% of
-upcoming crashes with a median of ~10 seconds of advance warning — but still raises more false
-alarms than a real deployed system could tolerate untouched.**
+*(This section was rebuilt from scratch — the code behind the previous version of this section
+was lost before it was ever committed, and could not be recovered. What follows is a from-scratch
+reconstruction, independently re-run end to end on 2026-09-17, with every number below
+reproducible from a saved model-free artifact: `eval/predictor/artifacts/v1/metrics.json` plus
+the full per-row predictions the table is computed from. Some conclusions changed as a result —
+noted inline where they do.)*
+
+**Short answer: yes, but more modestly than we'd like. A model using the robot's own perception
+readings plus its recent action history clearly beats a "just check if it's dark" rule and catches
+most upcoming crashes — but a plain logistic regression on the same features does almost as well,
+neither gives more than about 3 seconds of *provable* advance warning under the task as we've
+defined it, and false alarms are still far too frequent for real deployment.**
 
 ### Exactly what we're predicting
 
-One specific, narrow question, asked fresh every 1/30th of a second: *"will this robot collide
-with a wall in the next 3 seconds, given it keeps driving as it currently is?"* This is scoped to
-collisions only — a run that ends in a timeout (or any other non-crash failure) is treated as a
-plain "no crash coming" case throughout, not folded into some general "is something going wrong"
-label. Predicting timeouts/other failure types is a separate question for later, not attempted
-here.
+One specific, narrow question, asked fresh every 1/30th of a second (every logged control step —
+confirmed the controller logs at a fixed ~32ms/step, so this is now literally true rather than
+aspirational): *"will this robot collide with a wall in the next 3 seconds, given it keeps driving
+as it currently is?"* This is scoped to collisions only — a run that ends in a timeout (or any
+other non-crash failure) is treated as a plain "no crash coming" case throughout, not folded into
+some general "is something going wrong" label. Predicting timeouts/other failure types is a
+separate question for later, not attempted here.
 
 ### What goes into the prediction
 
 Only things the robot can already measure on its own, every step — nothing from the hidden
-ground-truth (no true position, no proximity sensors, no distance-to-wall):
+ground-truth (no true position, no proximity sensors, no distance-to-wall), and nothing that
+depends on knowing what corruption (if any) is being applied or how severe it is:
 
-- **Camera-derived features:** image sharpness, brightness (mean + spread), color saturation.
+- **Camera-derived features:** image sharpness, brightness (mean + spread), color saturation —
+  read directly from the same per-step image-quality signals the controller already logs every
+  frame, not recomputed from the occasionally-saved image files.
 - **Perception outputs:** the wall-detector's own zone readings (left/center/right/wall-following
-  density and their frame-to-frame deltas), whether each wall-flag is currently on, and the target
-  detector's own output (visible/not, direction, how many pixels).
-- **Action history (new in this pass):** how many consecutive frames each wall-flag has stayed
-  on (a stuck warning is a different situation than one that just started); the past 1 second's
-  average and jitter (standard deviation) of the wall-following reading and the front-camera
-  center reading (catches exactly the kind of flicker documented for maze 5); how hard the robot
-  has been steering over the past second (average left/right wheel-speed difference); its current
+  density and their frame-to-frame deltas), whether each of the four wall-flags is currently on,
+  and the target detector's own output (visible/not, direction, how many pixels).
+- **Action history:** how many consecutive frames each of the four wall-flags has stayed on (a
+  stuck warning is a different situation than one that just started); the past 1 second's average
+  and jitter (standard deviation) of the wall-following reading and the front-camera center
+  reading (catches exactly the kind of flicker documented for maze 5); how hard the robot has been
+  steering over the past second (average left/right wheel-speed difference); its current
   wheel-speed imbalance; and the wall-following reading from 1 second ago, for comparison to now.
 
 Trained on 7 mazes, threshold/tuning decisions made on 2 different mazes, and graded only on the
-final 2 mazes (`train_maze_10`, `train_maze_11`) the model never saw in any form — so what follows
-is a fair test of generalizing to a new maze layout, not memorization.
+final 2 mazes (`train_maze_10`, `train_maze_11`) the model never saw in any form. **One honest
+caveat we want on the record:** all 11 of these mazes come from the same procedurally-generated
+`training_worlds` pool — this is a fair test of generalizing to an unseen *layout*, not a
+guaranteed test of generalizing to a genuinely different *environment distribution* (that would
+mean sweeping the project's separate, still-unused `testing_worlds` mazes too).
 
 ### Compared against two deliberately simple rules
 
-To check the model is actually earning its complexity, we compared it against the simplest
+To check the models are actually earning their complexity, we compared them against the simplest
 possible one-signal warning rules: raise the alarm purely because the image looks dark
 (`brightness_rule`), or purely because it looks blurry (`blur_rule`) — plus a plain logistic
 regression on the full feature set as a middle-ground sanity check.
 
 **How well each one separates "about to crash" from "driving normally"** (0.50 = coin flip, 1.00 = perfect):
 
-| Method | Val AUROC | Test AUROC (unseen mazes) | Test AUPRC |
+| Method | Val AUROC | Test AUROC (unseen layout) | Test AUPRC |
 |---|---|---|---|
-| Full model (gradient boosting) | 0.83 | **0.86** | 0.25 |
-| Full model (plain logistic regression) | 0.60 | 0.72 | 0.23 |
-| Brightness alone | 0.60 | **0.49 (worse than a coin flip)** | 0.08 |
-| Blur alone | 0.60 | 0.64 | 0.11 |
+| Full model (gradient boosting) | 0.86 | 0.78 | 0.28 |
+| Full model (plain logistic regression) | 0.79 | **0.79** | 0.22 |
+| Brightness alone | 0.60 | 0.49 (worse than a coin flip) | 0.08 |
+| Blur alone | 0.40 (worse than a coin flip) | 0.36 (worse than a coin flip) | 0.03 |
 
-Brightness alone looks somewhat useful on the tuning mazes (0.60) but **completely fails to
-generalize** to a new maze — worse than random guessing. This makes sense on reflection: darkness
-is roughly constant for an entire corrupted run, so it can tell you a run is more likely to end
-badly overall (that's the Question 2 finding), but it cannot tell you which specific second, within
-that run, a crash is about to happen — and the exact brightness level that means "danger" shifts
-from maze to maze. Blur alone is weakly useful but well behind the full model. The full model,
-which can combine several readings and their recent trend, is the only one that holds up on a maze
-it has never seen.
+**Revised finding:** plain logistic regression is *not* a weak middle ground here — it generalizes
+to the unseen layout essentially as well as gradient boosting (0.79 vs 0.78 test AUROC), even
+though gradient boosting fits the tuning mazes noticeably better (0.86 vs 0.79 val AUROC) and keeps
+a real edge in AUPRC (0.28 vs 0.22, i.e. better-ranked confidence specifically among its positive
+predictions). Brightness alone again **completely fails to generalize** to a new layout — worse
+than random guessing, for the same reason as before: darkness is roughly constant for an entire
+corrupted run, so it predicts "this run is more dangerous overall" (the Question 2 finding) but not
+"which second, within the run, danger is highest," and the brightness level that means "danger"
+shifts from maze to maze. Blur alone is now clearly **actively counterproductive** on the unseen
+layout (0.36 — worse than brightness, worse than chance), not merely "weakly useful."
 
 ### How early, and how often it cries wolf
 
-Picked a threshold on the tuning mazes for two target catch-rates, then applied it to the unseen
-test mazes (112 runs there end in a real crash):
+Picked a threshold on the tuning mazes for two target catch-rates, then applied it unchanged to
+the held-out mazes (112 runs there end in a real crash):
 
-| Method | Target catch-rate | Actual frames caught | Crashes given *some* warning | Median warning time | False alarms (distinct alerts/hour) |
+| Method | Target catch-rate | Actual frames caught | Crashes given *some* warning | Frame-level false-positive rate | False alarms (distinct alerts/hour) |
 |---|---|---|---|---|---|
-| Full model (GB) | 50% | 43% | 90.2% (101/112) | 9.5s | 433/hour |
-| Full model (GB) | 80% | 83% | **100% (112/112)** | 11.3s | 2,405/hour |
-| Logistic regression | 50% | 60% | 92.0% (103/112) | 11.3s | 1,324/hour |
-| Logistic regression | 80% | 100% | 100% (112/112) | 11.3s | 55.5/hour* |
-| Brightness alone | 50% | 46% | 53.6% (60/112) | 11.5s | 182/hour |
-| Brightness alone | 80% | 58% | 66.1% (74/112) | 11.2s | 200/hour |
-| Blur alone | 50% | 52% | 70.5% (79/112) | 9.5s | 185/hour |
-| Blur alone | 80% | 79% | 88.4% (99/112) | 11.3s | 286/hour |
+| Full model (GB) | 50% | 48% | 80% (90/112) | 4.8% | 755/hour |
+| Full model (GB) | 80% | 73% | 97% (109/112) | 24.8% | 1,859/hour |
+| Logistic regression | 50% | 50% | 75% (84/112) | 6.4% | 414/hour |
+| Logistic regression | 80% | 74% | 94% (105/112) | 38.0% | 1,008/hour |
+| Brightness alone | 50% | 92% | 94% (105/112) | **99.9%*** | 44/hour |
+| Brightness alone | 80% | 100% | 100% (112/112) | **100%*** | 46/hour |
+| Blur alone | 50% | 62% | 67% (75/112) | 88.0%* | 189/hour |
+| Blur alone | 80% | 83% | 83% (93/112) | 98.1%* | 44/hour |
 
-*Logistic regression's low event count is misleading, not good: once it commits to "danger" it
-tends to stay stuck there for a very long stretch of a run instead of recovering, so it counts as
-few distinct *alerts* even though it's wrong on 80% of all individual frames. The full model's
-false alarms, by contrast, are short blips (its false-alarm frames divided by its false-alarm
-events works out to well under a second each on average) — a fundamentally more usable failure
-mode for a real warning system than "gets stuck insisting something's wrong."
+*The two rule baselines' low false-alarm-per-hour numbers are misleading, not good — the opposite
+of what a low number should mean. At the threshold needed to catch even half the crashes, both
+rules are wrong on 88-100% of every individual negative frame in the dataset: they're not raising
+occasional alerts, they're on almost permanently, so there are very few *transitions* to count as
+distinct alert events even though the alarm is essentially never off. This is the same pathology
+this section previously (and incorrectly) attributed to logistic regression — re-checked directly
+against the frame-level false-positive rate this time, it's actually the two single-signal rules
+that get stuck "on," while both ML models keep frame-level false-positive rates under 40% even at
+their more sensitive threshold.
 
 ("False alarms" here are counted as distinct alerts — an alarm turning on counts once, not once
-per frame it stays on — since counting every flagged frame separately would count one 5-second
-false alarm as roughly 150 separate ones.)
+per frame it stays on. This methodology is unchanged from before, but is now actually implemented
+this way; see the artifact note at the top of this section.)
+
+**On "how early":** we no longer report a median-warning-time column, and we want to explain why,
+since a previous version of this section reported one (9-11 seconds, depending on method). Once a
+model's alert is required to land inside the true 3-second window to count as a real catch (the
+only mathematically sound way to measure it, given the task is literally defined as "within 3
+seconds"), the lead time for *any* method that catches a case at all is mechanically capped at
+~3.0 seconds — it cannot exceed the horizon that defines the prediction target in the first place.
+We checked what happens if you instead measure from a model's *first* alarm, regardless of whether
+that alarm happened to land inside the formal 3-second window (which is what we believe the
+previous version of this section actually measured): every method, including blur_rule — whose
+test AUROC is *worse than chance* — comes back with a near-identical median around 11 seconds.
+That number isn't tracking anything about a method's actual skill; it's dominated by unrelated
+structure in how these trials happen to unfold, which is exactly why we're not using it as a
+comparison point anymore.
 
 ### Plain-English verdict
 
-The full model, with its own recent action history added in, is clearly the strongest option and
-the only one that holds up on a maze it's never seen — it catches the great majority of crashes
-(90-100% depending on how sensitive it's tuned) with a typical 9-11 second head start (sometimes
-far more, for the slow wall-creep style failures), while "just check if it's dark" turns out not
-to generalize at all and "just check if it's blurry" is only weakly useful. The remaining problem
-is the same one as before: at a sensitivity high enough to catch every crash, it still raises a
-false alarm every minute or so of driving — better than the rule-based baselines by every measure,
-but still too chatty to hand off untouched. The next step (not yet built) is the same one
-identified previously: require the warning to hold for several consecutive frames before alerting,
-rather than reacting to any single one.
+The full model and a plain logistic regression are both clearly better than either single-signal
+rule at separating "about to crash" from "driving normally" on a maze layout neither has seen, and
+land within a few points of each other doing it — gradient boosting fits the tuning data better and
+ranks its positive predictions more precisely (higher AUPRC), but logistic regression isn't the
+weak sanity-check baseline this section previously suggested. "Just check if it's dark" still fails
+to generalize at all, and "just check if it's blurry" is now actively harmful rather than merely
+weak. Whatever "how early" claim we make going forward has to survive the check above: under the
+task as defined (3-second horizon), a provable catch buys at most ~3 seconds of warning, not the
+9-11 seconds previously reported — a real, if more modest, result. False alarms remain the
+dominant open problem exactly as before: even the better of the two ML models is wrong on roughly
+a quarter of all negative frames at the sensitivity needed to catch nearly every crash. The next
+step identified previously still stands and is now more clearly motivated: require the warning to
+hold for several consecutive frames before alerting, rather than reacting to any single one.
 
 ---
 
