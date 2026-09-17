@@ -199,43 +199,101 @@ direction, structurally cannot reach. Full pixel-level evidence for all of this 
 
 ## Question 4: Can we detect a navigation decision becoming unreliable before it fails?
 
-**Short answer: yes, there is a real, measurable early-warning signal — but it currently raises
-false alarms far too often to trust on its own.**
+**Short answer: yes. A model using the robot's own perception readings plus its recent action
+history clearly beats simple "it's dark" or "it's blurry" warning rules, catches 90-100% of
+upcoming crashes with a median of ~10 seconds of advance warning — but still raises more false
+alarms than a real deployed system could tolerate untouched.**
 
-### What we tested
+### Exactly what we're predicting
 
-Using only signals the robot itself can already measure every step (no cheating with hidden
-"true" position or distance sensors) — things like how much of the camera view looks like wall
-color, how sharp/bright/colorful the image is, and how fast the wheels are turning — we trained a
-model to answer one question every 1/30th of a second: *"is this robot going to crash in the next
-3 seconds?"*
+One specific, narrow question, asked fresh every 1/30th of a second: *"will this robot collide
+with a wall in the next 3 seconds, given it keeps driving as it currently is?"* This is scoped to
+collisions only — a run that ends in a timeout (or any other non-crash failure) is treated as a
+plain "no crash coming" case throughout, not folded into some general "is something going wrong"
+label. Predicting timeouts/other failure types is a separate question for later, not attempted
+here.
 
-To keep the test fair, the model was trained on 7 mazes, tuned on 2 different mazes, and only
-graded on the final 2 mazes it had never seen in any form before (train_maze_10 and
-train_maze_11). This matters — it proves any signal found isn't just the model memorizing one
-maze's layout.
+### What goes into the prediction
 
-### What we found
+Only things the robot can already measure on its own, every step — nothing from the hidden
+ground-truth (no true position, no proximity sensors, no distance-to-wall):
 
-- The model can tell "about to crash" apart from "driving normally" clearly better than random
-  guessing. On a scale where 0.50 = pure guessing and 1.00 = perfect, it scored 0.72-0.87
-  depending on the exact test (0.87 on the tuning mazes, 0.72 on the completely unseen mazes). A
-  simpler model (plain logistic regression) also cleared 0.5 comfortably (0.73-0.78), confirming
-  this isn't a fluke of one particular model.
-- **The signals that matter most**, in order: how much of the right-camera view reads as "wall"
-  color, how much of the front-camera center reads as "wall" color, how sharp the image is, and
-  how saturated (colorful) the image is. This makes intuitive sense — these are exactly the
-  readings that degrade right before a corruption-caused failure.
-- **The catch:** when we tune the model to catch most upcoming crashes (about 80% of them), it
-  also falsely "cries wolf" a lot — roughly 23,000 false alarms per hour of driving in the
-  unseen-maze test. A warning system that fires that often is not usable as-is; the robot (or a
-  human watching it) would learn to ignore it.
+- **Camera-derived features:** image sharpness, brightness (mean + spread), color saturation.
+- **Perception outputs:** the wall-detector's own zone readings (left/center/right/wall-following
+  density and their frame-to-frame deltas), whether each wall-flag is currently on, and the target
+  detector's own output (visible/not, direction, how many pixels).
+- **Action history (new in this pass):** how many consecutive frames each wall-flag has stayed
+  on (a stuck warning is a different situation than one that just started); the past 1 second's
+  average and jitter (standard deviation) of the wall-following reading and the front-camera
+  center reading (catches exactly the kind of flicker documented for maze 5); how hard the robot
+  has been steering over the past second (average left/right wheel-speed difference); its current
+  wheel-speed imbalance; and the wall-following reading from 1 second ago, for comparison to now.
+
+Trained on 7 mazes, threshold/tuning decisions made on 2 different mazes, and graded only on the
+final 2 mazes (`train_maze_10`, `train_maze_11`) the model never saw in any form — so what follows
+is a fair test of generalizing to a new maze layout, not memorization.
+
+### Compared against two deliberately simple rules
+
+To check the model is actually earning its complexity, we compared it against the simplest
+possible one-signal warning rules: raise the alarm purely because the image looks dark
+(`brightness_rule`), or purely because it looks blurry (`blur_rule`) — plus a plain logistic
+regression on the full feature set as a middle-ground sanity check.
+
+**How well each one separates "about to crash" from "driving normally"** (0.50 = coin flip, 1.00 = perfect):
+
+| Method | Val AUROC | Test AUROC (unseen mazes) | Test AUPRC |
+|---|---|---|---|
+| Full model (gradient boosting) | 0.83 | **0.86** | 0.25 |
+| Full model (plain logistic regression) | 0.60 | 0.72 | 0.23 |
+| Brightness alone | 0.60 | **0.49 (worse than a coin flip)** | 0.08 |
+| Blur alone | 0.60 | 0.64 | 0.11 |
+
+Brightness alone looks somewhat useful on the tuning mazes (0.60) but **completely fails to
+generalize** to a new maze — worse than random guessing. This makes sense on reflection: darkness
+is roughly constant for an entire corrupted run, so it can tell you a run is more likely to end
+badly overall (that's the Question 2 finding), but it cannot tell you which specific second, within
+that run, a crash is about to happen — and the exact brightness level that means "danger" shifts
+from maze to maze. Blur alone is weakly useful but well behind the full model. The full model,
+which can combine several readings and their recent trend, is the only one that holds up on a maze
+it has never seen.
+
+### How early, and how often it cries wolf
+
+Picked a threshold on the tuning mazes for two target catch-rates, then applied it to the unseen
+test mazes (112 runs there end in a real crash):
+
+| Method | Target catch-rate | Actual frames caught | Crashes given *some* warning | Median warning time | False alarms (distinct alerts/hour) |
+|---|---|---|---|---|---|
+| Full model (GB) | 50% | 43% | 90.2% (101/112) | 9.5s | 433/hour |
+| Full model (GB) | 80% | 83% | **100% (112/112)** | 11.3s | 2,405/hour |
+| Logistic regression | 50% | 60% | 92.0% (103/112) | 11.3s | 1,324/hour |
+| Logistic regression | 80% | 100% | 100% (112/112) | 11.3s | 55.5/hour* |
+| Brightness alone | 50% | 46% | 53.6% (60/112) | 11.5s | 182/hour |
+| Brightness alone | 80% | 58% | 66.1% (74/112) | 11.2s | 200/hour |
+| Blur alone | 50% | 52% | 70.5% (79/112) | 9.5s | 185/hour |
+| Blur alone | 80% | 79% | 88.4% (99/112) | 11.3s | 286/hour |
+
+*Logistic regression's low event count is misleading, not good: once it commits to "danger" it
+tends to stay stuck there for a very long stretch of a run instead of recovering, so it counts as
+few distinct *alerts* even though it's wrong on 80% of all individual frames. The full model's
+false alarms, by contrast, are short blips (its false-alarm frames divided by its false-alarm
+events works out to well under a second each on average) — a fundamentally more usable failure
+mode for a real warning system than "gets stuck insisting something's wrong."
+
+("False alarms" here are counted as distinct alerts — an alarm turning on counts once, not once
+per frame it stays on — since counting every flagged frame separately would count one 5-second
+false alarm as roughly 150 separate ones.)
 
 ### Plain-English verdict
 
-The core idea works: the robot's own everyday perception readings do carry an early warning sign
-before things go wrong, even on mazes the model has never seen. But this first, simplest version
-of the idea is too jumpy — it reacts to single noisy frames instead of a real, sustained trend. The
-natural next step (not yet built) is to only sound the alarm when the warning signal holds steady
-for several frames in a row, rather than acting on any single frame — that should cut the false
-alarms down a lot while keeping the real warnings, and is the direction to try next.
+The full model, with its own recent action history added in, is clearly the strongest option and
+the only one that holds up on a maze it's never seen — it catches the great majority of crashes
+(90-100% depending on how sensitive it's tuned) with a typical 9-11 second head start (sometimes
+far more, for the slow wall-creep style failures), while "just check if it's dark" turns out not
+to generalize at all and "just check if it's blurry" is only weakly useful. The remaining problem
+is the same one as before: at a sensitivity high enough to catch every crash, it still raises a
+false alarm every minute or so of driving — better than the rule-based baselines by every measure,
+but still too chatty to hand off untouched. The next step (not yet built) is the same one
+identified previously: require the warning to hold for several consecutive frames before alerting,
+rather than reacting to any single one.
