@@ -9,6 +9,12 @@ manual_runs/
 # stdout logs, and summaries, all regenerable by re-running the sweep
 eval/results/
 
+# Cached predictor dataset table (see eval/predictor/dataset.py) -- ~250MB,
+# regenerable from eval/results/ in ~20s. Keep metrics.json/predictions/
+# plots under eval/predictor/artifacts/ tracked (that's the point -- so
+# results survive without needing to rebuild), just not this large cache.
+eval/predictor/artifacts/*/dataset.csv.gz
+
 # SPL/shortest-path helper -- disconnected from the pipeline for now, kept
 # on disk for future reliability work, not tracked or wired in currently
 eval/maze_graph.py
