@@ -1,5 +1,7 @@
 """Tunable constants for the maze_nav controller."""
 
+import os
+
 BLUR_ENABLED = False
 BLUR_SIZE = 9
 
@@ -21,9 +23,12 @@ RIGHT_WALL_BRIGHTNESS_THRESHOLD = 195.0
 WHEEL_SPEED = 5.0
 WALL_FOLLOW_CURVE_FACTOR = 0.85
 
-# Reliability dataset image sampling
-IMAGE_SAMPLE_INTERVAL_S = 0.5
-IMAGE_SAVE_SIZE = (128, 96)  # (width, height)
+# Reliability dataset image sampling -- overridable for one-off dense/full-res
+# captures (e.g. showcase video recording) without touching normal sweep runs.
+IMAGE_SAMPLE_INTERVAL_S = float(os.environ.get('MAZE_NAV_IMAGE_INTERVAL_S', 0.5))
+_save_w = int(os.environ.get('MAZE_NAV_IMAGE_SAVE_W', 128))
+_save_h = int(os.environ.get('MAZE_NAV_IMAGE_SAVE_H', 96))
+IMAGE_SAVE_SIZE = (_save_w, _save_h)  # (width, height)
 
 # Spawn randomization
 EPUCK_RESTING_Z = 0.0248092
