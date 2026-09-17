@@ -15,6 +15,9 @@ eval/results/
 # results survive without needing to rebuild), just not this large cache.
 eval/predictor/artifacts/*/dataset.csv.gz
 
+# Clean-vs-corrupted comparison recordings -- large binaries, not committed.
+eval/figures/videos/
+
 # SPL/shortest-path helper -- disconnected from the pipeline for now, kept
 # on disk for future reliability work, not tracked or wired in currently
 eval/maze_graph.py

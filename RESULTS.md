@@ -1,123 +1,165 @@
-# Results
+# Results — Three-Week Update
 
-Plain-language answers to five questions about the robot's vision-only maze navigation.
-Everything below is measured, not guessed — from a full test sweep of 792 runs per detector
-(11 mazes x [clean + 7 kinds of camera corruption] x 5 strength levels x 2 repeats) plus a
-machine-learning model trained on the same runs.
+Direct answers to the three questions from the kickoff email, structured around the three work
+items requested for this update. Everything below is measured, not guessed — from a full test
+sweep of 792 runs per detector (11 training mazes x [clean + 7 kinds of camera corruption] x 5
+severity levels x 2 seeds) plus a failure-prediction model trained on the same runs. Every number
+is reproducible: `python eval/run_eval.py --world-set train --timeout 300` regenerates the sweep
+(see `README.md`), and `eval/predictor/artifacts/v1/metrics.json` plus its saved per-row
+predictions back every number in the prediction section without needing to retrain anything.
 
-The "current controller" below means the main wall-detector (`ColorWallDetector`, fixed
-color-brightness cutoff). A second detector design (`RelativeColorWallDetector`, adaptive
-cutoff) was also built and tested against the identical 792-run sweep — that's Question 3.
+"The current controller" means the main wall-detector (`ColorWallDetector`, fixed
+color-saturation cutoff). A second detector (`RelativeColorWallDetector`, adaptive cutoff) is
+compared against it in Part 2.
+
+**The three things you asked to understand, answered up front:**
+
+1. **How well does the current controller navigate under clean conditions?** Poorly — 0% success
+   across 22 clean runs. See Part 1a.
+2. **Which corruptions cause failures, and how do rates change with severity?** All of them make
+   things worse or equal to clean, never better, and split into two clear groups by mechanism. See
+   Part 1b.
+3. **Can we detect an unreliable decision before it fails?** Yes, measurably better than naive
+   brightness/blur rules, but with real limits — false alarms remain the open problem. See Part 3.
 
 ---
 
-## Question 1: How well does the current controller navigate under clean conditions?
+## Part 1: Analysis of existing results
 
-**Short answer: not well. Even with a perfect, uncorrupted camera, the robot never finishes a
-maze in time.**
+### 1a. Clean-condition baseline, and what actually goes wrong (obstacle detection / target detection / action selection)
 
-We ran the robot on all 11 mazes, 2 times each (22 runs total), with the camera completely clean
-(no added noise, blur, darkness, etc.). Results:
+**We ran the robot on all 11 training mazes, 2 seeds each (22 runs), camera completely clean.
+Result: 0/22 succeeded, 12/22 (54.5%) crashed, 10/22 (45.5%) timed out at 240 simulated seconds.**
+Since clean performance is this poor, we dug into *why* before looking at corruption at all — every
+failure below was individually traced to a specific mechanism, not just labeled "crashed."
 
-| Outcome | Count | Percent |
+| Maze | Seed 0 | Seed 1 |
 |---|---|---|
-| Finished the maze | 0 | 0% |
-| Crashed into a wall | 12 | 55% |
-| Ran out of time (240 simulated seconds) | 10 | 45% |
+| 1 | timeout (240.0s) | timeout (240.0s) |
+| 2 | collided (5.7s) | timeout (240.0s) |
+| 3 | collided (3.9s) | collided (66.3s) |
+| 4 | timeout (240.0s) | timeout (240.0s) |
+| 5 | collided (2.8s) | collided (18.0s) |
+| 6 | collided (3.6s) | collided (3.3s) |
+| 7 | timeout (240.0s) | timeout (240.0s) |
+| 8 | timeout (240.0s) | collided (54.6s) |
+| 9 | collided (53.8s) | collided (163.9s) |
+| 10 | collided (83.5s) | timeout (240.0s) |
+| 11 | timeout (240.0s) | collided (13.4s) |
 
-So right now, 0% of clean runs succeed. That's the real starting point — before we even add any
-camera problems, the robot's navigation is already unreliable.
+**What went wrong, sorted into the categories you asked for:**
 
-**It's not equally bad everywhere.** Some mazes are consistently dangerous, some are safe-but-slow:
+| Category | Mazes | What went wrong |
+|---|---|---|
+| **Obstacle (wall) detection — signal genuinely broken** | 6 | Wall material renders desaturated under this maze's dim lighting, dropping below the color-detector's floor-exclusion cutoff. All 3 zone densities stay pinned near zero the whole trial; the robot never even attempts an evasive turn. |
+| **Obstacle detection — false positive (the floor reads as a wall)** | 7, 11 | These two mazes' wall and floor colors render too close together. The camera sees ordinary open floor and reports "wall in every direction," so the robot spins in place in a ~5cm box for the entire run (confirmed in the logs: `left_velocity=0.0` for 7499/7500 steps on maze 7; visually confirmed on the saved frame too — the first frame is mostly open floor with the wall only a thin strip near the horizon). |
+| **Obstacle detection — correct signal, but the decision logic doesn't act on it** | 3 (seed 0), 5, 9 | Three distinct sub-cases: (i) a symmetric inside-corner where both `wall_left` and `wall_front_right` require the *other* side to read clear, so with a wall on both sides at once neither gate ever fires (maze 3, seed 0); (ii) a true dead-end/tight-corner cell where the detector fires correctly and early, but the controller has no reverse/backup maneuver — only forward-drive and turn-in-place — so it can't create clearance once wedged in (maze 5, seed 0; maze 9); (iii) a wall running parallel to the robot's own heading only ever occupies a thin sliver of the front camera's field of view, so the front-camera gate never crosses its threshold regardless of true proximity, while the separate right-camera wall-following signal saturates to its maximum near-instantly and then gives zero further warning as the robot keeps drifting closer (maze 3, seed 1). |
+| **Target detection — false positive** | 10 | A background decorative prop's color happens to fall inside the target detector's red hue band. The robot actively steers toward and chases the prop, confirmed by its pixel-count signal ballooning to 49,000 while the real target gets farther away. |
+| **Action selection / exploration efficiency** | 1, 2, 4, 8 | No detector bug — the robot wall-follows cleanly with zero or one collision, but never purposefully steers toward the target. This is really a consequence of the next row. |
+| **Target detection — false negative (the deepest, most general issue)** | all 22 runs | Across all 22 clean runs, the target is visible in **0 frames** for 17 of them; the other 5 only glimpse it briefly. The robot is essentially always driving blind to where the target actually is, wall-following and hoping to bump into it by chance rather than steering toward it on purpose. This is the reason "finishing the maze" almost never happens, independent of any corruption question — and it's a separate, deeper problem from visual-reliability-under-corruption that this project should flag for scoping, not something a better wall detector or predictor fixes. |
 
-- **Always crashes (both runs):** maze 3, maze 5, maze 6, maze 9. Each of these has its own
-  specific, already-documented bug (see `problem.md`) — for example maze 3's robot slowly drifts
-  into the wall it's supposed to be following, and maze 6's wall color becomes very hard for the
-  camera to pick out from the floor.
-- **Never crashes, but never finishes either — actually driving around:** maze 1, maze 4. The
-  robot wanders/wall-follows the whole time without a crash, but also without reaching the
-  target.
-- **Never crashes, but only because it's frozen, not because it's driving well:** maze 7. This
-  one is not a safe-navigation success — the robot's left wheel locks to 0 speed after the first
-  few seconds and it spins in place in a ~5cm box for the rest of the run (confirmed directly in
-  the logs: `left_velocity=0.0`, position barely changes, for the remaining ~34 seconds). The
-  camera misreads the open floor as "wall in every direction," so the robot thinks it's boxed in
-  everywhere and just keeps turning forever. It never gets close to a real wall for the same
-  reason it never gets anywhere else either: it's stuck. See `problem.md`'s "maze7 confirmation"
-  section.
-- **Depends on the run:** maze 2, maze 8, maze 10, maze 11 — one of the two runs crashes, the
-  other times out. The outcome depends on where the robot starts.
+Full pixel-level evidence for every mechanism above is in `problem.md`.
 
-**Why it never finishes, even in the safe mazes:** looking at the logs, the robot almost never
-actually sees the target object with its camera during a clean run. It is mostly just following
-the right-hand wall and hoping to bump into the target by chance, rather than steering toward it
-on purpose. That's a separate, deeper problem from the corruption-robustness question this project
-is mainly about, but it's worth stating plainly: right now, "finishing the maze" essentially never
-happens, corrupted camera or not.
+### 1b. Corruption sweep: success / collision / timeout / completion time, by type and severity
 
----
+Full table, current controller, **n = 22 runs per row** (11 mazes x 2 seeds):
 
-## Question 2: Which visual corruptions cause failures, and how do success/collision rates change with severity?
-
-**Short answer: every corruption type makes things worse or equal to clean, never better. They
-split into two clear groups — ones that make the robot blind and crash more as they get
-stronger, and ones that just confuse it into getting stuck, no matter how strong they get.**
-
-Full table, current controller, 22 runs per row (0 runs ever succeeded, so only crash vs.
-timeout is shown):
-
-| Corruption type | Severity 1 | Severity 2 | Severity 3 | Severity 4 | Severity 5 |
+| Corruption type | Severity | Success | Collision | Timeout | Completion time (successful runs) |
 |---|---|---|---|---|---|
-| brightness_contrast | 73% crash | 77% crash | 100% crash | 100% crash | 100% crash |
-| low_illumination (too dark) | 59% crash | 86% crash | 100% crash | 100% crash | 100% crash |
-| noise (grainy image) | 55% crash | 77% crash | 91% crash | 95% crash | 100% crash |
-| occlusion (part of view blocked) | 50% crash | 59% crash | 68% crash* | 95% crash | 100% crash |
-| reduced_fov (zoomed-in view) | 59% crash | 73% crash | 91% crash | 91% crash | 91% crash |
-| defocus_blur (out-of-focus) | 55% crash | 55% crash | 50% crash | 45% crash | 45% crash |
-| motion_blur (smeared image) | 50% crash | 50% crash | 45% crash | 50% crash | 50% crash |
+| clean | — | 0/22 (0%) | 12/22 (54.5%) | 10/22 (45.5%) | — |
+| brightness_contrast | 1 | 0/22 (0%) | 16/22 (72.7%) | 6/22 (27.3%) | — |
+| brightness_contrast | 2 | 0/22 (0%) | 17/22 (77.3%) | 5/22 (22.7%) | — |
+| brightness_contrast | 3 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| brightness_contrast | 4 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| brightness_contrast | 5 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| low_illumination | 1 | 0/22 (0%) | 13/22 (59.1%) | 9/22 (40.9%) | — |
+| low_illumination | 2 | 0/22 (0%) | 19/22 (86.4%) | 3/22 (13.6%) | — |
+| low_illumination | 3 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| low_illumination | 4 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| low_illumination | 5 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| noise | 1 | 0/22 (0%) | 12/22 (54.5%) | 10/22 (45.5%) | — |
+| noise | 2 | 0/22 (0%) | 17/22 (77.3%) | 5/22 (22.7%) | — |
+| noise | 3 | 0/22 (0%) | 20/22 (90.9%) | 2/22 (9.1%) | — |
+| noise | 4 | 0/22 (0%) | 21/22 (95.5%) | 1/22 (4.5%) | — |
+| noise | 5 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| occlusion | 1 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
+| occlusion | 2 | 0/22 (0%) | 13/22 (59.1%) | 9/22 (40.9%) | — |
+| occlusion | 3 | **1/22 (4.5%)** | 15/22 (68.2%) | 6/22 (27.3%) | **89.7s** (one run only) |
+| occlusion | 4 | 0/22 (0%) | 21/22 (95.5%) | 1/22 (4.5%) | — |
+| occlusion | 5 | 0/22 (0%) | 22/22 (100%) | 0/22 (0%) | — |
+| reduced_fov | 1 | 0/22 (0%) | 13/22 (59.1%) | 9/22 (40.9%) | — |
+| reduced_fov | 2 | 0/22 (0%) | 16/22 (72.7%) | 6/22 (27.3%) | — |
+| reduced_fov | 3 | 0/22 (0%) | 20/22 (90.9%) | 2/22 (9.1%) | — |
+| reduced_fov | 4 | 0/22 (0%) | 20/22 (90.9%) | 2/22 (9.1%) | — |
+| reduced_fov | 5 | 0/22 (0%) | 20/22 (90.9%) | 2/22 (9.1%) | — |
+| defocus_blur | 1 | 0/22 (0%) | 12/22 (54.5%) | 10/22 (45.5%) | — |
+| defocus_blur | 2 | 0/22 (0%) | 12/22 (54.5%) | 10/22 (45.5%) | — |
+| defocus_blur | 3 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
+| defocus_blur | 4 | 0/22 (0%) | 10/22 (45.5%) | 12/22 (54.5%) | — |
+| defocus_blur | 5 | 0/22 (0%) | 10/22 (45.5%) | 12/22 (54.5%) | — |
+| motion_blur | 1 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
+| motion_blur | 2 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
+| motion_blur | 3 | 0/22 (0%) | 10/22 (45.5%) | 12/22 (54.5%) | — |
+| motion_blur | 4 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
+| motion_blur | 5 | 0/22 (0%) | 11/22 (50.0%) | 11/22 (50.0%) | — |
 
-(*occlusion severity 3 has the one single successful run out of all 792 — the blocked patch
-happened to land somewhere harmless. Not a real fix, just luck.)
+**One success in all 792 runs.** It's real (occlusion severity 3, one specific maze/seed, 89.7s) but
+it's luck, not a fix — the blocked patch happened to land somewhere harmless that run. Every other
+cell of this table is 0% success, which is why "completion time for successful runs" is blank
+almost everywhere: there is essentially no successful-run population to measure yet. This is the
+Part 1a finding (target essentially never seen) dominating every column here, corrupted camera or
+not — worth keeping in view when interpreting the rest of this table.
 
-**Group A — gets steadily more dangerous as it gets stronger:** brightness_contrast,
-low_illumination, noise, occlusion, reduced_fov. All five climb toward 90-100% crashes at the
-highest strength. What they have in common: they all make the wall's color harder to tell apart
-from the floor (washing it out, darkening it, adding speckle, hiding it, or shrinking how much of
-it the camera can see). Once the color signal the robot depends on disappears, the robot simply
-doesn't know a wall is there and drives straight into it.
+**The corruptions split into two groups by mechanism, both confirmed at the pixel level (`problem.md`):**
 
-**Group B — stays flat around 45-55% no matter how strong it gets:** defocus_blur, motion_blur.
-Blurring the image spreads colors around but doesn't destroy them, so the wall-color detector
-keeps working, just less precisely. The robot doesn't go blind here — it gets confused and drifts,
-more often ending in a stuck/timeout than a hard crash. Turning the blur up further barely changes
-the outcome, because the color information was never really the thing being lost.
+- **Group A — gets steadily more dangerous with severity:** `brightness_contrast`, `low_illumination`,
+  `noise`, `occlusion`, `reduced_fov`. All five climb to 90-100% crashes by severity 5. What they
+  share: each one degrades the wall's *color* signal (washing it out, darkening it, adding
+  speckle, hiding part of the frame, or shrinking the field of view) — this is squarely an
+  **obstacle-detection** failure mode. Once the color signal the robot depends on disappears, it
+  simply doesn't know a wall is there.
+- **Group B — stays flat around 45-55% regardless of severity:** `defocus_blur`, `motion_blur`.
+  Blurring spreads color around but doesn't destroy it, so the wall-color detector keeps working,
+  just less precisely — the robot gets confused and drifts rather than going blind, more often
+  ending in a timeout than a hard crash. Turning the blur up further barely changes the outcome.
 
-**Bottom line:** the robot's biggest weakness is anything that damages the *color* signal, not
-image sharpness. That single insight — color-dependence is the fragile point — is one of the
-clearest, most useful findings for the paper.
+**Bottom line: the robot's biggest weakness is anything that damages the *color* signal, not image
+sharpness.** That's the clearest, most useful finding here for motivating the reliability model.
+
+### 1c. Videos: clean vs. corrupted, same starting configuration
+
+Same maze, same spawn seed, same target position — only the camera condition differs. Links below
+are placeholders; video files are being uploaded to Drive separately.
+
+| Comparison | Link |
+|---|---|
+| Maze 1 — clean vs. brightness_contrast (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. low_illumination (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. noise (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. occlusion (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. reduced_fov (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. defocus_blur (severity 5) | `[PASTE DRIVE LINK]` |
+| Maze 1 — clean vs. motion_blur (severity 5) | `[PASTE DRIVE LINK]` |
+| Bonus: maze 7 vs. maze 9, clean only (the two obstacle-detection failure modes above, side by side) | `[PASTE DRIVE LINK]` |
 
 ---
 
-## Question 3: We built a second controller with normalized/relative thresholds (Baseline 2) — how does it compare, and which failures does it actually fix?
+## Part 2: Baseline 2 — normalized/relative thresholds
 
 **Short answer: it fixes exactly the one problem it was designed for, and makes almost everything
-else slightly worse. It's a real, working fix for a narrow slice of the problem — not a general
-upgrade. Most of the failures found above need a different kind of fix, not a better threshold.**
+else slightly worse. Establishes clearly that most of the failures in Part 1 need a different kind
+of fix than better thresholds — not a general-purpose upgrade.**
 
 ### What we built and how we tested it
 
-The current controller decides "is this pixel part of the wall?" using one fixed color-strength
-cutoff number, the same for every frame. The idea behind Baseline 2: instead of one fixed number,
-recompute the cutoff fresh every single frame, based on what that frame itself looks like. This
-was specifically aimed at the original motivating problem for this whole project — a fixed
-cutoff going completely blind under bad lighting, since the real wall pixels can drop below any
-fixed number you pick in advance.
+The current controller decides "is this pixel part of the wall?" using one fixed color-saturation
+cutoff, the same for every frame. Baseline 2 (`RelativeColorWallDetector`) instead recomputes the
+cutoff fresh every frame from that frame's own pixels — aimed at the original motivating failure
+mode: a fixed cutoff going completely blind under bad lighting, since real wall pixels can drop
+below any fixed number picked in advance. We ran it through the *exact same* 792-run sweep as the
+current controller, so the comparison is apples-to-apples.
 
-We built this as a second, swappable detector (`RelativeColorWallDetector`) and ran it through
-the *exact same* 792-run test (same 11 mazes, same 7 corruption types, same 5 severity levels,
-same 2 repeats) so the comparison is apples-to-apples.
-
-### Result: worse overall, but for a specific, understandable reason
+### Result: worse overall, for one specific, well-understood reason
 
 | | Current controller (Baseline 1) | New controller (Baseline 2) |
 |---|---|---|
@@ -129,7 +171,7 @@ By corruption type (crash rate):
 
 | Corruption type | Baseline 1 | Baseline 2 |
 |---|---|---|
-| clean (no corruption at all) | 54.5% | 86.4% |
+| clean | 54.5% | 86.4% |
 | low_illumination | 89.1% | 95.5% |
 | **brightness_contrast** | **90.0%** | **80.0%** ← the one type it improves |
 | noise | 83.6% | 94.5% |
@@ -139,121 +181,112 @@ By corruption type (crash rate):
 | motion_blur | 49.1% | 82.7% |
 
 It mostly turns Baseline 1's timeouts into crashes, not into successes — worse in every column
-except `brightness_contrast`, and worse even on a totally clean camera with no corruption applied
-at all.
+except `brightness_contrast`, and worse even on a totally clean camera with no corruption applied.
 
-### Why: we traced this down to the actual pixels, and it's exactly one design assumption
+### Why: traced to the actual pixels
 
-The new detector's per-frame cutoff is set by looking at that frame's own wall-colored pixels and
-picking a value near the bottom of that group (assuming the bottom of the group is noise/junk,
-not real wall, so it's safe to throw away). We checked this assumption directly against all 11
-mazes' actual wall colors: **for 10 of the 11 mazes, it doesn't hold.** These wall colors are
-already bold/vivid by design, so there is no "junk" at the bottom of that group — the bottom of
-the group is genuine wall pixels (just slightly less vivid, e.g. from viewing angle or partial
-shadow). Throwing them away every frame gives the robot a measurably weaker "wall is close"
-signal, so it corrects later and drifts closer before reacting — which is exactly what turns a
-safe-but-slow timeout into a crash.
+The new detector's per-frame cutoff is set near the bottom of that frame's own wall-colored
+pixels, on the assumption that the bottom of that group is noise, not real wall — safe to throw
+away. Checked directly against all 11 mazes' actual rendered wall colors: **this assumption holds
+for about 9 of 11 mazes.** These wall colors are already vivid by design, so there's no "junk" at
+the bottom of the group — the bottom is genuine (if slightly less-saturated, e.g. grazing-angle or
+partially-shadowed) wall. Throwing it away every frame gives a measurably weaker "wall is close"
+signal (mean `mean_right` 0.450 for Baseline 1 vs. 0.386 for Baseline 2 across all 792 trials), so
+the robot corrects later and drifts closer before reacting. Two of the eleven mazes are genuine,
+separately-documented exceptions where this same relative-thresholding idea is *not* the problem
+(maze 6's color-mask failure, and maze 11's wall/floor colors already sitting too close together —
+see Part 1a) — both were already broken for Baseline 1 too, for unrelated reasons.
 
-The one case where the assumption is true, and the new detector wins, is `brightness_contrast`
-at high severity: it washes the whole frame's color out for real, so there genuinely is no clean
-signal left for a fixed cutoff to find (we measured it: the old detector reads **0% of the wall**
-under severe brightness/contrast corruption — total blindness — while the new one still reads
-**96%**). This is a direct, confirmed win, and it proves the "adapt every frame" idea is sound —
-it was just applied in a way that overcorrects for the common (already-fine) case.
+The one case where the "trim the noisy bottom" assumption is genuinely true, and Baseline 2 wins,
+is severe `brightness_contrast`: it washes out the whole frame's color for real, so there
+genuinely is no clean signal for a fixed cutoff to find. On one representative frame, the fixed
+detector reads 0% of the wall (total blindness) while the adaptive one still reads the majority of
+it — a real, direct win, and proof the "adapt every frame" idea is sound *in the regime it targets*.
+**Caveat worth flagging honestly:** re-checked this across all 11 mazes at severity 5, and Baseline
+2 also collapses to near-zero wall-pixel coverage on 3 of them — so this fix is real but
+maze-dependent, not a uniform guarantee even within its one confirmed win.
 
-### Which failures does this actually fix, and which stay difficult?
+### Which Part 1a failures does this actually fix?
 
-Directly answering what the update asked for — sorted into "a threshold change can fix this" vs.
-"a threshold change cannot touch this":
-
-**Fixed by Baseline 2 (straightforward, confirmed):**
-- Going completely color-blind under severe lighting washout (the original motivating bug for
-  this whole project) — Baseline 2 measurably solves this exact case.
-
-**NOT fixed by Baseline 2, and a better/different threshold won't fix them either:**
-- **Target detection never firing.** This has nothing to do with the wall-color cutoff at all —
-  it's a separate detector for a separate (red) color, and the real issue is the camera rarely
-  even points at the target. No threshold change on the wall detector touches this.
-- **Maze 3's saturating distance signal.** The signal that's supposed to say "how close is the
-  wall" pins at its maximum value well before the robot is actually close, so there's no smooth
-  feedback to react to, regardless of whether the cutoff is fixed or adaptive. This needs a
-  different kind of signal (a graded distance measure), not a better cutoff.
-- **Maze 6, 7, 11's color-collision bugs.** Here the wall and floor colors render too close
-  together (or in maze 7/11's case, the floor literally falls inside the wall's own color band).
-  No cutoff — fixed or per-frame-adaptive — can separate two colors that have collapsed into each
-  other. We tried two classical computer-vision alternatives for this too (see `problem.md`) and
-  both failed for the same underlying reason. This is being deferred to a future learned
-  (machine-learning-based) detector.
-- **The common case in general.** Because most of these mazes' wall colors are already vivid,
-  "adapt the cutoff every frame" turns out to fight against the normal case instead of helping it
-  — so this specific way of doing relative thresholds is not a safe default replacement.
+| From Part 1a | Fixed by Baseline 2? |
+|---|---|
+| Obstacle detection going fully color-blind under severe lighting washout | **Yes** — this is the one confirmed, direct win. |
+| Target detection false negative (never seeing the target) | No — unrelated detector, unrelated root cause. No wall-cutoff change touches this. |
+| Maze 3's saturating/non-proportional signal and symmetric-corner gating gap | No — these are signal-shape and decision-logic problems, not a calibration problem. A different kind of signal (graded distance) or gating logic is needed, not a better cutoff. |
+| Maze 6/7/11's color-collision failures | No — no cutoff, fixed or adaptive, can separate two colors that have already collapsed into each other. Two classical CV alternatives (edge detection, threshold+contour) were also tried offline and both failed for related reasons — this is being deferred to a future learned-perception baseline. |
+| The general case (most mazes, most of the time) | No — since most walls are already vivid, "adapt the cutoff every frame" fights the normal case instead of helping it. Not a safe default replacement for the fixed cutoff. |
 
 **Bottom line for the paper:** normalized thresholds are a real, targeted fix for one specific,
-well-understood failure (severe lighting washout) — not a general-purpose reliability upgrade.
-The larger set of failures in this system (target detection, non-proportional control signals,
-and colors that collide) come from different root causes that threshold tuning, in either
-direction, structurally cannot reach. Full pixel-level evidence for all of this is in
-`problem.md`.
+well-understood failure (severe lighting washout), not a general reliability upgrade. The larger
+set of failures — target detection, non-proportional control signals, decision-logic gaps, and
+colors that collide — come from different root causes that threshold tuning, in either direction,
+structurally cannot reach. Full pixel-level evidence for all of this is in `problem.md`.
 
 ---
 
-## Question 4: Can we detect a navigation decision becoming unreliable before it fails?
+## Part 3: Early failure prediction
 
-*(This section was rebuilt from scratch — the code behind the previous version of this section
-was lost before it was ever committed, and could not be recovered. What follows is a from-scratch
-reconstruction, independently re-run end to end on 2026-09-17, with every number below
-reproducible from a saved model-free artifact: `eval/predictor/artifacts/v1/metrics.json` plus
-the full per-row predictions the table is computed from. Some conclusions changed as a result —
-noted inline where they do.)*
+**Short answer: yes, measurably — a model using the robot's own perception readings plus its
+recent action history clearly beats a "just check if it's dark" rule and catches most upcoming
+crashes on maze layouts it never trained on. It does not yet give more than ~3 seconds of
+*provable* advance warning under the task as defined, and false alarms are still too frequent for
+unsupervised deployment.**
 
-**Short answer: yes, but more modestly than we'd like. A model using the robot's own perception
-readings plus its recent action history clearly beats a "just check if it's dark" rule and catches
-most upcoming crashes — but a plain logistic regression on the same features does almost as well,
-neither gives more than about 3 seconds of *provable* advance warning under the task as we've
-defined it, and false alarms are still far too frequent for real deployment.**
+*(Methodology note: this section's code was rebuilt from scratch on 2026-09-17 after an earlier
+version's implementation was lost before being committed. Every number below is reproducible from
+`eval/predictor/artifacts/v1/metrics.json` and its saved per-row predictions — nothing here depends
+on re-running training.)*
 
 ### Exactly what we're predicting
 
-One specific, narrow question, asked fresh every 1/30th of a second (every logged control step —
-confirmed the controller logs at a fixed ~32ms/step, so this is now literally true rather than
-aspirational): *"will this robot collide with a wall in the next 3 seconds, given it keeps driving
-as it currently is?"* This is scoped to collisions only — a run that ends in a timeout (or any
-other non-crash failure) is treated as a plain "no crash coming" case throughout, not folded into
-some general "is something going wrong" label. Predicting timeouts/other failure types is a
-separate question for later, not attempted here.
+One specific, narrow question, asked fresh every control step (~32ms, ~31Hz): *"will this robot
+collide with a wall in the next 3 seconds, given it keeps driving as it currently is?"* Scoped to
+collisions only, as requested — a run that ends in a timeout is a plain "no crash coming" case
+throughout, never folded into a general "something's wrong" label. Predicting timeouts is a
+separate question, not attempted here.
 
-### What goes into the prediction
+### What goes into the prediction, and how the requested split constraints are enforced
 
-Only things the robot can already measure on its own, every step — nothing from the hidden
-ground-truth (no true position, no proximity sensors, no distance-to-wall), and nothing that
-depends on knowing what corruption (if any) is being applied or how severe it is:
+Only things the robot can already measure on its own, every step:
 
-- **Camera-derived features:** image sharpness, brightness (mean + spread), color saturation —
-  read directly from the same per-step image-quality signals the controller already logs every
-  frame, not recomputed from the occasionally-saved image files.
+- **Camera-derived features:** image sharpness, brightness (mean + spread), color saturation.
 - **Perception outputs:** the wall-detector's own zone readings (left/center/right/wall-following
-  density and their frame-to-frame deltas), whether each of the four wall-flags is currently on,
-  and the target detector's own output (visible/not, direction, how many pixels).
-- **Action history:** how many consecutive frames each of the four wall-flags has stayed on (a
-  stuck warning is a different situation than one that just started); the past 1 second's average
-  and jitter (standard deviation) of the wall-following reading and the front-camera center
-  reading (catches exactly the kind of flicker documented for maze 5); how hard the robot has been
-  steering over the past second (average left/right wheel-speed difference); its current
-  wheel-speed imbalance; and the wall-following reading from 1 second ago, for comparison to now.
+  density and their frame-to-frame deltas), whether each of the four wall-flags is on, and the
+  target detector's output (visible/not, direction, pixel count).
+- **Action history:** how many consecutive frames each wall-flag has stayed on; the past 1
+  second's average and jitter (standard deviation) of the wall-following reading and the
+  front-camera center reading; how hard the robot has been steering over the past second; its
+  current wheel-speed imbalance; and the wall-following reading from 1 second ago.
 
-Trained on 7 mazes, threshold/tuning decisions made on 2 different mazes, and graded only on the
-final 2 mazes (`train_maze_10`, `train_maze_11`) the model never saw in any form. **One honest
-caveat we want on the record:** all 11 of these mazes come from the same procedurally-generated
-`training_worlds` pool — this is a fair test of generalizing to an unseen *layout*, not a
-guaranteed test of generalizing to a genuinely different *environment distribution* (that would
-mean sweeping the project's separate, still-unused `testing_worlds` mazes too).
+**Confirming the specific split requirements from the kickoff email, point by point:**
+
+- *"Split the data by maze layout"* — done: all 11 training mazes are partitioned 7 train / 2
+  validation / 2 test, and a maze can only belong to one split (`eval/predictor/splits.py`).
+- *"Both starting configurations and all corruption variants from a given layout must remain in
+  the same split"* — guaranteed structurally, not just by convention: the split key is the maze
+  layout itself, so every seed and every corruption type/severity for a given maze is assigned to
+  that maze's split as a block.
+- *"Use validation layouts to select thresholds and reserve unseen test layouts for final
+  evaluation"* — done: all four candidates' decision thresholds are chosen on the 2 validation
+  mazes only, then applied unchanged to the 2 test mazes (`train_maze_10`, `train_maze_11`) for
+  every number reported below.
+- *"Simulator ground truth may be used to construct labels and evaluate performance, but it must
+  not be an input to the method at test time"* — enforced by a hard runtime check, not just a
+  promise: `dataset.py` asserts that none of the model's input features overlap with the set of
+  ground-truth/simulator-only columns (position, heading, proximity sensors, collision flag,
+  corruption identity/severity) before training can proceed.
+- **One caveat we want on the record rather than glossed over:** all 11 training mazes are drawn
+  from the same procedurally-generated pool. This is a fair test of generalizing to an unseen
+  *layout*, not a guaranteed test of generalizing to a genuinely different *environment
+  distribution* — that would additionally require sweeping the project's separate, currently-unused
+  `testing_worlds` mazes.
 
 ### Compared against two deliberately simple rules
 
-To check the models are actually earning their complexity, we compared them against the simplest
-possible one-signal warning rules: raise the alarm purely because the image looks dark
-(`brightness_rule`), or purely because it looks blurry (`blur_rule`) — plus a plain logistic
-regression on the full feature set as a middle-ground sanity check.
+To check the models are earning their complexity, we compared them against the simplest possible
+one-signal rules: alarm purely because the image looks dark (`brightness_rule`), or purely because
+it looks blurry (`blur_rule`) — plus a plain logistic regression on the full feature set as a
+middle-ground sanity check.
 
 **How well each one separates "about to crash" from "driving normally"** (0.50 = coin flip, 1.00 = perfect):
 
@@ -264,21 +297,19 @@ regression on the full feature set as a middle-ground sanity check.
 | Brightness alone | 0.60 | 0.49 (worse than a coin flip) | 0.08 |
 | Blur alone | 0.40 (worse than a coin flip) | 0.36 (worse than a coin flip) | 0.03 |
 
-**Revised finding:** plain logistic regression is *not* a weak middle ground here — it generalizes
-to the unseen layout essentially as well as gradient boosting (0.79 vs 0.78 test AUROC), even
-though gradient boosting fits the tuning mazes noticeably better (0.86 vs 0.79 val AUROC) and keeps
-a real edge in AUPRC (0.28 vs 0.22, i.e. better-ranked confidence specifically among its positive
-predictions). Brightness alone again **completely fails to generalize** to a new layout — worse
-than random guessing, for the same reason as before: darkness is roughly constant for an entire
-corrupted run, so it predicts "this run is more dangerous overall" (the Question 2 finding) but not
-"which second, within the run, danger is highest," and the brightness level that means "danger"
-shifts from maze to maze. Blur alone is now clearly **actively counterproductive** on the unseen
-layout (0.36 — worse than brightness, worse than chance), not merely "weakly useful."
+Plain logistic regression is *not* a weak middle ground — it generalizes to the unseen layout
+essentially as well as gradient boosting (0.79 vs. 0.78 test AUROC), though gradient boosting fits
+the tuning mazes better and ranks its positive predictions more precisely (0.28 vs. 0.22 AUPRC).
+Brightness alone **completely fails to generalize** — worse than random guessing on a new layout,
+because darkness is roughly constant for an entire corrupted run (it can flag "this run is riskier
+overall," the Part 1b finding) but can't say *which second* a crash is imminent, and the brightness
+level that means "danger" shifts from maze to maze. Blur alone is actively counterproductive on the
+unseen layout, not merely weak.
 
 ### How early, and how often it cries wolf
 
-Picked a threshold on the tuning mazes for two target catch-rates, then applied it unchanged to
-the held-out mazes (112 runs there end in a real crash):
+Picked a threshold on the validation mazes for two target catch-rates, applied unchanged to the
+test mazes (112 runs there end in a real crash):
 
 | Method | Target catch-rate | Actual frames caught | Crashes given *some* warning | Frame-level false-positive rate | False alarms (distinct alerts/hour) |
 |---|---|---|---|---|---|
@@ -291,130 +322,115 @@ the held-out mazes (112 runs there end in a real crash):
 | Blur alone | 50% | 62% | 67% (75/112) | 88.0%* | 189/hour |
 | Blur alone | 80% | 83% | 83% (93/112) | 98.1%* | 44/hour |
 
-*The two rule baselines' low false-alarm-per-hour numbers are misleading, not good — the opposite
-of what a low number should mean. At the threshold needed to catch even half the crashes, both
-rules are wrong on 88-100% of every individual negative frame in the dataset: they're not raising
-occasional alerts, they're on almost permanently, so there are very few *transitions* to count as
-distinct alert events even though the alarm is essentially never off. This is the same pathology
-this section previously (and incorrectly) attributed to logistic regression — re-checked directly
-against the frame-level false-positive rate this time, it's actually the two single-signal rules
-that get stuck "on," while both ML models keep frame-level false-positive rates under 40% even at
-their more sensitive threshold.
+*The two rule baselines' low false-alarm-per-hour numbers are misleading, not good. At the
+threshold needed to catch even half the crashes, both rules are wrong on 88-100% of every
+individual negative frame — they're not raising occasional alerts, they're on almost permanently,
+so there are very few on/off *transitions* to count as distinct events even though the alarm is
+essentially never off. Both ML models, by contrast, keep frame-level false-positive rates under
+40% even at their more sensitive threshold — a fundamentally more usable failure mode.
 
-("False alarms" here are counted as distinct alerts — an alarm turning on counts once, not once
-per frame it stays on. This methodology is unchanged from before, but is now actually implemented
-this way; see the artifact note at the top of this section.)
+("False alarms" are counted as distinct alerts — an alarm turning on counts once, not once per
+frame it stays on.)
 
-**On "how early":** we no longer report a median-warning-time column, and we want to explain why,
-since a previous version of this section reported one (9-11 seconds, depending on method). Once a
-model's alert is required to land inside the true 3-second window to count as a real catch (the
-only mathematically sound way to measure it, given the task is literally defined as "within 3
-seconds"), the lead time for *any* method that catches a case at all is mechanically capped at
-~3.0 seconds — it cannot exceed the horizon that defines the prediction target in the first place.
-We checked what happens if you instead measure from a model's *first* alarm, regardless of whether
-that alarm happened to land inside the formal 3-second window (which is what we believe the
-previous version of this section actually measured): every method, including blur_rule — whose
-test AUROC is *worse than chance* — comes back with a near-identical median around 11 seconds.
-That number isn't tracking anything about a method's actual skill; it's dominated by unrelated
-structure in how these trials happen to unfold, which is exactly why we're not using it as a
-comparison point anymore.
+**On "how early":** we're not reporting a median-warning-time column, and want to explain why.
+Once a model's alert is required to land inside the true 3-second window to count as a real catch
+(the only sound way to measure it, given the task is defined as "within 3 seconds"), lead time for
+any method that catches a case at all is mechanically capped at ~3.0 seconds — it cannot exceed the
+horizon that defines the task. We checked the alternative (measuring from a model's *first* alarm
+regardless of whether it landed inside the formal window): every method, including the blur rule
+whose test AUROC is worse than chance, comes back with a near-identical median around 11 seconds.
+That number isn't tracking any method's actual skill — it's dominated by unrelated structure in how
+these trials unfold — which is why we're not using it as a comparison point.
 
 ### Plain-English verdict
 
-The full model and a plain logistic regression are both clearly better than either single-signal
-rule at separating "about to crash" from "driving normally" on a maze layout neither has seen, and
-land within a few points of each other doing it — gradient boosting fits the tuning data better and
-ranks its positive predictions more precisely (higher AUPRC), but logistic regression isn't the
-weak sanity-check baseline this section previously suggested. "Just check if it's dark" still fails
-to generalize at all, and "just check if it's blurry" is now actively harmful rather than merely
-weak. Whatever "how early" claim we make going forward has to survive the check above: under the
-task as defined (3-second horizon), a provable catch buys at most ~3 seconds of warning, not the
-9-11 seconds previously reported — a real, if more modest, result. False alarms remain the
-dominant open problem exactly as before: even the better of the two ML models is wrong on roughly
-a quarter of all negative frames at the sensitivity needed to catch nearly every crash. The next
-step identified previously still stands and is now more clearly motivated: require the warning to
-hold for several consecutive frames before alerting, rather than reacting to any single one.
+Both ML models clearly beat either single-signal rule at separating "about to crash" from "driving
+normally" on a maze layout neither has seen, and land close to each other doing it. "Just check if
+it's dark" still fails to generalize at all; "just check if it's blurry" is actively harmful.
+Under the task as defined, a provable catch buys at most ~3 seconds of warning — a real but modest
+result. False alarms remain the dominant open problem: even the better model is wrong on roughly a
+quarter of all negative frames at the sensitivity needed to catch nearly every crash. The natural
+next step is requiring the warning to hold for several consecutive frames before alerting, rather
+than reacting to any single one — which is effectively what Part 4 below already tests.
 
 ---
 
-## Question 5: If the early-warning idea is promising, does a simple stop-and-reobserve response actually reduce collisions?
+## Part 4 (preview): does stopping and re-observing reduce collisions?
 
-**Short answer: not reliably. It's a genuine, mechanistically-understandable partial fix for one
-specific failure pattern, a mild net negative for another, and completely blind exactly where it's
-needed most (the corruption type that causes the most crashes). On this test it does not lower the
-overall collision rate.**
+Your email framed this as the next step *if* early prediction looks promising — it does, with the
+caveats above, so we ran an initial test rather than waiting for the next cycle. This is a preview,
+not one of the three requested items, and we have not attempted stronger-model escalation.
 
-### What was built and tested
+**Short answer: not reliably, on this first test.** A simple rule-based version — watch the same
+wall-density readings the controller already computes; if either stays above a strict "still very
+close" level for ~2/3 of a second straight, stop, re-average over a half-second pause, then either
+resume or make a short corrective turn — is a genuine, partial fix for one specific failure
+pattern, mildly negative for another, and structurally blind exactly where it's needed most.
 
-A simple, deployable safety wrapper added to the live controller (`reobserve.py`, off by default):
-watch the same right-camera and front-camera "wall density" readings the controller already
-computes every step; if either one stays above a strict "still very close" level for about
-2/3 of a second straight (not just a single frame), stop both wheels for about half a second,
-re-average the same readings over that pause, and then either resume driving normally (if the
-danger reading dropped) or make a short forced turn away from whichever side triggered it.
-
-Tested on a representative slice: 6 mazes chosen to cover different known failure types (a slow
-wall-hugging drift, a flickering detection near a texture boundary, a tight-corner "boxed in"
-case, the floor-misread-as-wall spin-lock as a deliberate check it doesn't help where it
-shouldn't, plus two more typical mazes) x {clean, low light, blur} x severities {1, 3, 5} x both
-starting positions = 84 runs, compared directly against the same 84 exact runs already recorded
+Tested on 6 mazes chosen to cover the different failure types from Part 1a x {clean, low_illumination,
+defocus_blur} x severities {1, 3, 5} x both seeds = 84 runs, against the identical 84 runs recorded
 for the current controller without this feature.
 
-### Result
-
-| | Without (current controller) | With stop-and-reobserve |
+| | Without | With stop-and-reobserve |
 |---|---|---|
 | Success | 0/84 (0%) | 0/84 (0%) |
 | Collided | 58/84 (69.0%) | 57/84 (67.9%) |
 | Timed out | 26/84 (31.0%) | 27/84 (32.1%) |
 
-Essentially unchanged overall (one fewer crash out of 84). But that flat number hides real,
-opposite-direction effects that mostly cancel out:
+Essentially unchanged overall, but that hides real, opposite-direction effects:
 
 | Maze | Without: coll/timeout | With: coll/timeout | What happened |
 |---|---|---|---|
-| maze 1 | 4/10 | 6/8 | **Worse** — 2 runs that used to finish safely now crash |
-| maze 3 | 14/0 | 14/0 | **No change** — see below, this is the maze the whole feature was built around |
-| maze 5 | 13/1 | 14/0 | **Slightly worse** — its one safe run now crashes too |
-| maze 7 | 4/10 | 4/10 | **No change**, exactly as expected (this was the deliberate negative-control maze) |
-| maze 9 | 14/0 | 12/2 | **Better** — 2 runs that used to crash now finish safely |
-| maze 10 | 9/5 | 7/7 | **Better** — 2 runs that used to crash now finish safely |
+| 1 | 4/10 | 6/8 | Worse — 2 runs that used to finish safely now crash. |
+| 3 | 14/0 | 14/0 | No change — the maze this feature was built around (see below). |
+| 5 | 13/1 | 14/0 | Slightly worse — its one safe run now crashes too. |
+| 7 | 4/10 | 4/10 | No change, as expected (deliberate negative control). |
+| 9 | 14/0 | 12/2 | Better — 2 runs that used to crash now finish safely, but 2 *other* maze-9 runs newly regress, crashing 115-119 seconds earlier than before when the forced corrective turn sends the robot into a wall it would otherwise have avoided. |
+| 10 | 9/5 | 7/7 | Net better (4 wins, 2 new regressions netting to +2) — not the clean 2-for-0 win it looks like at the table level. |
 
-### Why it's this mixed, in plain terms
+Why: the trigger depends on the wall-density reading actually being high — under severe
+low-light corruption, the single biggest cause of crashes in this whole study, that reading never
+gets high in the first place, because the corruption already washed the color out before the guard
+could see it (measured directly: the guard fired on 0% of frames across all 24 severity 3/5
+low-light runs here). A safety check built on the same signal the corruption is already breaking
+can't catch that corruption's failures. Where it does fire, maze 3 — the case that motivated
+building this — didn't improve at all, even though the guard triggered in 5 of its 14 runs (14-33
+times per run) and genuinely delayed several of those crashes by well over a minute; a wall running
+parallel to the direction of travel doesn't create a clean "turn away" the way an oncoming or
+cornering wall does.
 
-- **It's blind exactly where it's needed most.** The trigger depends on the wall-density reading
-  actually being high. Under severe low-light corruption (severity 3-5) — the single biggest
-  cause of crashes in this whole study — that reading never gets high in the first place, because
-  the corruption already washed the wall's color out. Measured directly: the guard fired on 0% of
-  frames across all 24 severity-3/5 low-light runs in this test. A safety check built on the same
-  signal the corruption is already breaking can't catch that corruption's failures.
-- **Where it does fire, the effect depends on the maze's specific geometry, not just "did it
-  detect danger."** For maze 9's tight-corner case, forcing a pause-and-turn sometimes lets the
-  robot find a way out it wouldn't have found otherwise (2 wins) — but in two *other* maze-9 runs,
-  the same forced turn sent it into a wall it would otherwise have avoided for another 115-119
-  seconds. For maze 1, interrupting otherwise-fine driving with periodic stops introduced 2 new
-  crashes that didn't happen before.
-- **maze 3 — the exact case that motivated building this — didn't improve at all**, even though
-  the guard did trigger in half of maze 3's runs (14-33 times per run). Digging into the timing:
-  in several of those runs it delayed the eventual crash enormously (e.g. one run crashed at 18.5s
-  without the guard and 154.0s with it; another went from 66.3s to 159.5s) — genuinely buying a
-  lot of extra driving time — but never enough to actually avoid the crash, because a wall running
-  *parallel* to the direction of travel doesn't create a "turn away" that resolves cleanly the way
-  an oncoming or cornering wall does.
-- **Completion time for successful runs — the other half of the original question — couldn't be
-  tested here**, because there were zero successful runs either with or without the feature. That
-  is itself the standing, larger issue documented in Question 1 (the target detector essentially
-  never fires under clean conditions in this dataset), not something this feature could touch
-  either way.
+**Verdict:** a simple stop-and-check rule is not, on its own, a reliable way to cut collisions —
+genuinely helpful in a couple of tight-corner cases, genuinely harmful in a couple of otherwise-fine
+ones, and structurally unable to help against the corruption type causing the most damage. This is
+a useful result on its own: it's the justification for testing stronger-model escalation next,
+rather than assuming a lightweight rule-based safety layer is sufficient.
 
-### Verdict
+---
 
-A simple "stop and check again" rule is not, on its own, a reliable way to cut collisions here. It
-is a real, partial, maze-geometry-dependent patch — genuinely helpful in a couple of specific
-tight-corner cases, genuinely harmful in a couple of otherwise-fine ones, and structurally unable
-to help at all against the corruption type that causes the most damage, since it watches the same
-fragile signal that corruption already destroys. This is a useful, concrete result on its own: it
-shows a lightweight rule-based safety layer isn't sufficient by itself, which is exactly the
-justification needed before spending effort on the proposed next step — escalating to a stronger
-(and more expensive) perception model when risk is detected, rather than just pausing and
-re-checking with the same fragile signal.
+## Summary
+
+1. **Clean performance is poor (0/22 success)** and the dominant reason is that the target is
+   almost never visible to the camera during normal wall-following — separate from, and prior to,
+   any corruption-robustness question. The remaining clean-condition failures split cleanly into
+   obstacle-detection bugs (4 distinct mechanisms), a target-detection false positive, and one
+   general target-detection false negative.
+2. **Corruptions that damage color (brightness/lighting/noise/occlusion/FOV) are far more dangerous
+   than corruptions that damage sharpness (blur)**, climbing to 90-100% crash rates by severity 5
+   vs. a flat ~50% for blur.
+3. **Normalized thresholds (Baseline 2) fix exactly the failure they were designed for** (severe
+   lighting washout) **and make almost everything else worse** — a targeted patch, not a general
+   upgrade. Most remaining failures need a different signal or different decision logic, not a
+   better cutoff.
+4. **Early failure prediction works, modestly.** The full model clearly beats naive rules and
+   generalizes to an unseen maze layout; a plain logistic regression is nearly as good, which
+   simplifies the choice going forward. False alarms, not detection sensitivity, are the limiting
+   factor for real deployment.
+5. **A first pass at stop-and-reobserve doesn't reliably reduce collisions**, and specifically
+   cannot help against the corruption type that causes the most damage — motivating stronger-model
+   escalation as the next real step, per your original framing, rather than more rule-tuning.
+
+**Recommendation for the reliability model:** given (4) and (5), we'd suggest the next cycle focus
+on (a) requiring sustained/multi-frame agreement before an alert fires, to bring the false-alarm
+rate down to something deployable, and (b) a first design pass at the ESCALATE branch (calling a
+stronger model only on flagged frames), rather than further tuning the rule-based REOBSERVE
+response — happy to discuss before committing either direction.
