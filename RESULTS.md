@@ -1,13 +1,13 @@
 # Results
 
-Plain-language answers to three questions about the robot's vision-only maze navigation.
+Plain-language answers to four questions about the robot's vision-only maze navigation.
 Everything below is measured, not guessed — from a full test sweep of 792 runs per detector
 (11 mazes x [clean + 7 kinds of camera corruption] x 5 strength levels x 2 repeats) plus a
 machine-learning model trained on the same runs.
 
 The "current controller" below means the main wall-detector (`ColorWallDetector`, fixed
 color-brightness cutoff). A second detector design (`RelativeColorWallDetector`, adaptive
-cutoff) was also built and tested — it's covered at the end of Question 2.
+cutoff) was also built and tested against the identical 792-run sweep — that's Question 3.
 
 ---
 
@@ -88,21 +88,108 @@ the outcome, because the color information was never really the thing being lost
 image sharpness. That single insight — color-dependence is the fragile point — is one of the
 clearest, most useful findings for the paper.
 
-### What about a "smarter" detector that adapts to lighting? (Baseline 2)
+---
 
-We also built and fully tested a second wall-detector that adjusts its color-brightness cutoff
-per-frame instead of using one fixed number, specifically to survive the kind of lighting problem
-described above. Across the same 792 runs, it actually crashed *more* overall (700/792 vs.
-581/792 for the current controller). It does work better in exactly one case it was built for —
-badly washed-out/overexposed frames, where the fixed-cutoff detector goes completely blind (0%
-wall pixels seen) and the adaptive one still sees the wall correctly (96% seen). But in every
-other condition, including a totally clean camera, its "adaptive" cutoff ends up too strict and
-throws away real wall pixels, giving the robot a weaker, later warning before it hits something.
-Full pixel-level explanation of why is in `problem.md`.
+## Question 3: We built a second controller with normalized/relative thresholds (Baseline 2) — how does it compare, and which failures does it actually fix?
+
+**Short answer: it fixes exactly the one problem it was designed for, and makes almost everything
+else slightly worse. It's a real, working fix for a narrow slice of the problem — not a general
+upgrade. Most of the failures found above need a different kind of fix, not a better threshold.**
+
+### What we built and how we tested it
+
+The current controller decides "is this pixel part of the wall?" using one fixed color-strength
+cutoff number, the same for every frame. The idea behind Baseline 2: instead of one fixed number,
+recompute the cutoff fresh every single frame, based on what that frame itself looks like. This
+was specifically aimed at the original motivating problem for this whole project — a fixed
+cutoff going completely blind under bad lighting, since the real wall pixels can drop below any
+fixed number you pick in advance.
+
+We built this as a second, swappable detector (`RelativeColorWallDetector`) and ran it through
+the *exact same* 792-run test (same 11 mazes, same 7 corruption types, same 5 severity levels,
+same 2 repeats) so the comparison is apples-to-apples.
+
+### Result: worse overall, but for a specific, understandable reason
+
+| | Current controller (Baseline 1) | New controller (Baseline 2) |
+|---|---|---|
+| Success | 1 / 792 (0.1%) | 0 / 792 (0%) |
+| Crashed | 581 / 792 (73.4%) | 700 / 792 (88.4%) |
+| Timed out | 210 / 792 (26.5%) | 92 / 792 (11.6%) |
+
+By corruption type (crash rate):
+
+| Corruption type | Baseline 1 | Baseline 2 |
+|---|---|---|
+| clean (no corruption at all) | 54.5% | 86.4% |
+| low_illumination | 89.1% | 95.5% |
+| **brightness_contrast** | **90.0%** | **80.0%** ← the one type it improves |
+| noise | 83.6% | 94.5% |
+| occlusion | 74.5% | 92.7% |
+| reduced_fov | 80.9% | 89.1% |
+| defocus_blur | 50.0% | 84.5% |
+| motion_blur | 49.1% | 82.7% |
+
+It mostly turns Baseline 1's timeouts into crashes, not into successes — worse in every column
+except `brightness_contrast`, and worse even on a totally clean camera with no corruption applied
+at all.
+
+### Why: we traced this down to the actual pixels, and it's exactly one design assumption
+
+The new detector's per-frame cutoff is set by looking at that frame's own wall-colored pixels and
+picking a value near the bottom of that group (assuming the bottom of the group is noise/junk,
+not real wall, so it's safe to throw away). We checked this assumption directly against all 11
+mazes' actual wall colors: **for 10 of the 11 mazes, it doesn't hold.** These wall colors are
+already bold/vivid by design, so there is no "junk" at the bottom of that group — the bottom of
+the group is genuine wall pixels (just slightly less vivid, e.g. from viewing angle or partial
+shadow). Throwing them away every frame gives the robot a measurably weaker "wall is close"
+signal, so it corrects later and drifts closer before reacting — which is exactly what turns a
+safe-but-slow timeout into a crash.
+
+The one case where the assumption is true, and the new detector wins, is `brightness_contrast`
+at high severity: it washes the whole frame's color out for real, so there genuinely is no clean
+signal left for a fixed cutoff to find (we measured it: the old detector reads **0% of the wall**
+under severe brightness/contrast corruption — total blindness — while the new one still reads
+**96%**). This is a direct, confirmed win, and it proves the "adapt every frame" idea is sound —
+it was just applied in a way that overcorrects for the common (already-fine) case.
+
+### Which failures does this actually fix, and which stay difficult?
+
+Directly answering what the update asked for — sorted into "a threshold change can fix this" vs.
+"a threshold change cannot touch this":
+
+**Fixed by Baseline 2 (straightforward, confirmed):**
+- Going completely color-blind under severe lighting washout (the original motivating bug for
+  this whole project) — Baseline 2 measurably solves this exact case.
+
+**NOT fixed by Baseline 2, and a better/different threshold won't fix them either:**
+- **Target detection never firing.** This has nothing to do with the wall-color cutoff at all —
+  it's a separate detector for a separate (red) color, and the real issue is the camera rarely
+  even points at the target. No threshold change on the wall detector touches this.
+- **Maze 3's saturating distance signal.** The signal that's supposed to say "how close is the
+  wall" pins at its maximum value well before the robot is actually close, so there's no smooth
+  feedback to react to, regardless of whether the cutoff is fixed or adaptive. This needs a
+  different kind of signal (a graded distance measure), not a better cutoff.
+- **Maze 6, 7, 11's color-collision bugs.** Here the wall and floor colors render too close
+  together (or in maze 7/11's case, the floor literally falls inside the wall's own color band).
+  No cutoff — fixed or per-frame-adaptive — can separate two colors that have collapsed into each
+  other. We tried two classical computer-vision alternatives for this too (see `problem.md`) and
+  both failed for the same underlying reason. This is being deferred to a future learned
+  (machine-learning-based) detector.
+- **The common case in general.** Because most of these mazes' wall colors are already vivid,
+  "adapt the cutoff every frame" turns out to fight against the normal case instead of helping it
+  — so this specific way of doing relative thresholds is not a safe default replacement.
+
+**Bottom line for the paper:** normalized thresholds are a real, targeted fix for one specific,
+well-understood failure (severe lighting washout) — not a general-purpose reliability upgrade.
+The larger set of failures in this system (target detection, non-proportional control signals,
+and colors that collide) come from different root causes that threshold tuning, in either
+direction, structurally cannot reach. Full pixel-level evidence for all of this is in
+`problem.md`.
 
 ---
 
-## Question 3: Can we detect a navigation decision becoming unreliable before it fails?
+## Question 4: Can we detect a navigation decision becoming unreliable before it fails?
 
 **Short answer: yes, there is a real, measurable early-warning signal — but it currently raises
 false alarms far too often to trust on its own.**
