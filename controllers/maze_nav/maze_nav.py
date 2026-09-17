@@ -22,6 +22,7 @@ from vision import detect_target, detect_walls_status_right, WallDetector
 from vision_color import ColorWallDetector, detect_walls_status_right_color
 from vision_color_relative import RelativeColorWallDetector, detect_walls_status_right_relative
 from navigation import decide_velocities
+from reobserve import ReobserveGuard
 from trial_logger import TrialLogger
 from spawn import randomize_spawn
 from world_meta import read_world_meta
@@ -68,6 +69,10 @@ def main():
     # to the edge-density detector regardless of this setting.
     detector_variant = os.environ.get('MAZE_NAV_DETECTOR', 'absolute')
     print('Detector variant:', detector_variant)
+
+    reobserve_enabled = os.environ.get('MAZE_NAV_REOBSERVE') == '1'
+    reobserve_guard = ReobserveGuard() if reobserve_enabled else None
+    print('Stop-and-reobserve:', 'enabled' if reobserve_enabled else 'disabled')
 
     target_node = robot.getFromDef("TARGET_BALL")
     self_node = robot.getSelf()
@@ -183,6 +188,13 @@ def main():
         left_velocity, right_velocity = decide_velocities(
             wall_status, wall_status_right, target_visible, target_direction
         )
+        if reobserve_guard is not None:
+            left_velocity, right_velocity, reobserve_active = reobserve_guard.step(
+                wall_status_right['mean_right'], wall_status['center_density'],
+                left_velocity, right_velocity,
+            )
+        else:
+            reobserve_active = False
         decision_latency_ms = (time.perf_counter() - _decision_start) * 1000.0
 
         left_motor.setVelocity(left_velocity)
@@ -267,6 +279,7 @@ def main():
             round(frame_sharpness_clean, 2), round(frame_brightness_mean_clean, 2),
             round(frame_brightness_std_clean, 2), round(frame_saturation_mean_clean, 2),
             round(decision_latency_ms, 4),
+            reobserve_active,
         ])
 
         cv2.imshow("Edges", wall_status['edges'])

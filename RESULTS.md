@@ -1,6 +1,6 @@
 # Results
 
-Plain-language answers to four questions about the robot's vision-only maze navigation.
+Plain-language answers to five questions about the robot's vision-only maze navigation.
 Everything below is measured, not guessed — from a full test sweep of 792 runs per detector
 (11 mazes x [clean + 7 kinds of camera corruption] x 5 strength levels x 2 repeats) plus a
 machine-learning model trained on the same runs.
@@ -297,3 +297,87 @@ false alarm every minute or so of driving — better than the rule-based baselin
 but still too chatty to hand off untouched. The next step (not yet built) is the same one
 identified previously: require the warning to hold for several consecutive frames before alerting,
 rather than reacting to any single one.
+
+---
+
+## Question 5: If the early-warning idea is promising, does a simple stop-and-reobserve response actually reduce collisions?
+
+**Short answer: not reliably. It's a genuine, mechanistically-understandable partial fix for one
+specific failure pattern, a mild net negative for another, and completely blind exactly where it's
+needed most (the corruption type that causes the most crashes). On this test it does not lower the
+overall collision rate.**
+
+### What was built and tested
+
+A simple, deployable safety wrapper added to the live controller (`reobserve.py`, off by default):
+watch the same right-camera and front-camera "wall density" readings the controller already
+computes every step; if either one stays above a strict "still very close" level for about
+2/3 of a second straight (not just a single frame), stop both wheels for about half a second,
+re-average the same readings over that pause, and then either resume driving normally (if the
+danger reading dropped) or make a short forced turn away from whichever side triggered it.
+
+Tested on a representative slice: 6 mazes chosen to cover different known failure types (a slow
+wall-hugging drift, a flickering detection near a texture boundary, a tight-corner "boxed in"
+case, the floor-misread-as-wall spin-lock as a deliberate check it doesn't help where it
+shouldn't, plus two more typical mazes) x {clean, low light, blur} x severities {1, 3, 5} x both
+starting positions = 84 runs, compared directly against the same 84 exact runs already recorded
+for the current controller without this feature.
+
+### Result
+
+| | Without (current controller) | With stop-and-reobserve |
+|---|---|---|
+| Success | 0/84 (0%) | 0/84 (0%) |
+| Collided | 58/84 (69.0%) | 57/84 (67.9%) |
+| Timed out | 26/84 (31.0%) | 27/84 (32.1%) |
+
+Essentially unchanged overall (one fewer crash out of 84). But that flat number hides real,
+opposite-direction effects that mostly cancel out:
+
+| Maze | Without: coll/timeout | With: coll/timeout | What happened |
+|---|---|---|---|
+| maze 1 | 4/10 | 6/8 | **Worse** — 2 runs that used to finish safely now crash |
+| maze 3 | 14/0 | 14/0 | **No change** — see below, this is the maze the whole feature was built around |
+| maze 5 | 13/1 | 14/0 | **Slightly worse** — its one safe run now crashes too |
+| maze 7 | 4/10 | 4/10 | **No change**, exactly as expected (this was the deliberate negative-control maze) |
+| maze 9 | 14/0 | 12/2 | **Better** — 2 runs that used to crash now finish safely |
+| maze 10 | 9/5 | 7/7 | **Better** — 2 runs that used to crash now finish safely |
+
+### Why it's this mixed, in plain terms
+
+- **It's blind exactly where it's needed most.** The trigger depends on the wall-density reading
+  actually being high. Under severe low-light corruption (severity 3-5) — the single biggest
+  cause of crashes in this whole study — that reading never gets high in the first place, because
+  the corruption already washed the wall's color out. Measured directly: the guard fired on 0% of
+  frames across all 24 severity-3/5 low-light runs in this test. A safety check built on the same
+  signal the corruption is already breaking can't catch that corruption's failures.
+- **Where it does fire, the effect depends on the maze's specific geometry, not just "did it
+  detect danger."** For maze 9's tight-corner case, forcing a pause-and-turn sometimes lets the
+  robot find a way out it wouldn't have found otherwise (2 wins) — but in two *other* maze-9 runs,
+  the same forced turn sent it into a wall it would otherwise have avoided for another 115-119
+  seconds. For maze 1, interrupting otherwise-fine driving with periodic stops introduced 2 new
+  crashes that didn't happen before.
+- **maze 3 — the exact case that motivated building this — didn't improve at all**, even though
+  the guard did trigger in half of maze 3's runs (14-33 times per run). Digging into the timing:
+  in several of those runs it delayed the eventual crash enormously (e.g. one run crashed at 18.5s
+  without the guard and 154.0s with it; another went from 66.3s to 159.5s) — genuinely buying a
+  lot of extra driving time — but never enough to actually avoid the crash, because a wall running
+  *parallel* to the direction of travel doesn't create a "turn away" that resolves cleanly the way
+  an oncoming or cornering wall does.
+- **Completion time for successful runs — the other half of the original question — couldn't be
+  tested here**, because there were zero successful runs either with or without the feature. That
+  is itself the standing, larger issue documented in Question 1 (the target detector essentially
+  never fires under clean conditions in this dataset), not something this feature could touch
+  either way.
+
+### Verdict
+
+A simple "stop and check again" rule is not, on its own, a reliable way to cut collisions here. It
+is a real, partial, maze-geometry-dependent patch — genuinely helpful in a couple of specific
+tight-corner cases, genuinely harmful in a couple of otherwise-fine ones, and structurally unable
+to help at all against the corruption type that causes the most damage, since it watches the same
+fragile signal that corruption already destroys. This is a useful, concrete result on its own: it
+shows a lightweight rule-based safety layer isn't sufficient by itself, which is exactly the
+justification needed before spending effort on the proposed next step — escalating to a stronger
+(and more expensive) perception model when risk is detected, rather than just pausing and
+re-checking with the same fragile signal.

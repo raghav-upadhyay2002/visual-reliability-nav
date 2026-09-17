@@ -34,3 +34,15 @@ IMAGE_SAVE_SIZE = (_save_w, _save_h)  # (width, height)
 EPUCK_RESTING_Z = 0.0248092
 BALL_RESTING_Z = 0.030379
 SPAWN_MIN_SEPARATION_FRACTION = 0.5
+
+# Stop-and-reobserve safety wrapper (see reobserve.py). Off by default
+# (MAZE_NAV_REOBSERVE=1 to enable) so it never affects existing sweeps.
+# Threshold is deliberately stricter than WALL_FRAC_THRESHOLD=0.45 -- that
+# already means "wall present"; this means "still very close and not
+# resolving", which is what the maze3/maze9 failures documented in
+# problem.md actually look like (mean_right pinned near 1.0 for seconds
+# before impact, not a single-frame spike).
+REOBSERVE_DANGER_THRESHOLD = 0.85
+REOBSERVE_PERSISTENCE_FRAMES = 20  # ~0.64s at 32ms/step of sustained danger before pausing
+REOBSERVE_STOP_FRAMES = 16         # ~0.5s stopped, re-averaging the same signals
+REOBSERVE_TURN_FRAMES = 10         # ~0.32s corrective turn if still risky after the pause

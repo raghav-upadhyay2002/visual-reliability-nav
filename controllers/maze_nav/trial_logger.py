@@ -46,6 +46,7 @@ LOG_HEADER = [
     'frame_sharpness_clean', 'frame_brightness_mean_clean', 'frame_brightness_std_clean',
     'frame_saturation_mean_clean',
     'decision_latency_ms',
+    'reobserve_active',  # stop-and-reobserve guard overrode this step's wheel command (MAZE_NAV_REOBSERVE=1 only)
 ]
 
 
