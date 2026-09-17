@@ -1,180 +1,146 @@
-# Clean-Baseline Maze Audit: Working-As-Intended Trials
+# Results
 
-Maze-by-maze deep dive on clean-condition (`MAZE_NAV_CORRUPTION=clean`) trials from
-`eval/results/all_mazes_clean_240s/` (plus the original `maze1_clean_300sim_exact` run).
-**This file covers only trials where the robot behaved as the controller was actually
-designed to** -- the wall detector reads sensibly, no false detections, no bugs -- it simply
-runs out of time because right-hand wall-following is slow and this maze is bigger/harder than
-the time budget allows. Every trial where something is actually BROKEN (a detector
-miscalibration, a false-positive spin-lock, a collision the controller should have avoided) is
-tracked separately in project memory instead, with the reason, for the fix work.
+Plain-language answers to three questions about the robot's vision-only maze navigation.
+Everything below is measured, not guessed — from a full test sweep of 792 runs per detector
+(11 mazes x [clean + 7 kinds of camera corruption] x 5 strength levels x 2 repeats) plus a
+machine-learning model trained on the same runs.
 
-**The one recurring pattern here is the "loop-trap"**: the wall detector is reading correctly
-the whole time (sane density values, crossing the 0.45 threshold when it should, no near-miss
-collisions), but the robot still gets stuck cycling a small cluster of cells and never explores
-enough of the maze to reach the target before the sim-time cap runs out. This isn't a bug --
-it's the expected ceiling of a simple right-hand-wall-following strategy on a maze whose
-solution path is longer than what ~0.087 m/s can cover in the time given.
+The "current controller" below means the main wall-detector (`ColorWallDetector`, fixed
+color-brightness cutoff). A second detector design (`RelativeColorWallDetector`, adaptive
+cutoff) was also built and tested — it's covered at the end of Question 2.
 
-## Summary table
+---
 
-| maze | seed | grid | wall color (RGB) | floor color (RGB) | path_length_m | cells explored | dead-stall window | max ps (no collision) | min dist (best) | final dist |
-|---|---|---|---|---|---|---|---|---|---|---|
-| maze1 | 0 | 10x10 (300s cap) | 0.15,0.35,0.75 (blue) | 0.95,0.85,0.88 (pale pink) | 25.90 | 22/100 | 120s (t=90-210s) | -- | -- | 0.90 |
-| maze2 | 1 | 10x10 | 0.45,0.15,0.65 (purple) | 0.85,0.9,0.98 (pale blue) | 20.89 | 30/100 | none (steady) | -- | -- | 3.11 |
-| maze4 | 0 | 10x10 | 0.1,0.2,0.5 (navy) | 0.85,0.95,0.85 (pale green) | 20.38 | 16/100 | 100s (t=140-240s) | 80.4 | 2.43 @ 78s | 2.83 |
-| maze8 | 0 | 9x9 | 0.3,0.35,0.55 (slate blue) | 0.96,0.82,0.86 (pale pink) | 20.05 | 8/81 | 160s (t=80-240s) | 80.4 | 1.30 @ 55s | 2.02 |
-| maze12 | 0 | 8x8 | 0.15,0.35,0.75 (blue, same as maze1) | 0.95,0.85,0.88 (pale pink) | 20.55 | 8/64 | 180s (t=60-240s) | 80.4 | 1.44 @ 104s | 1.73 |
-| test_maze_14 | 0 | 8x8 | 0.55,0.15,0.35 (magenta) | 0.88,0.92,0.96 (near-white) | 21.10 | 17/64 | 80s (t=160-240s) | 80.4 | 1.64 @ 158s | 2.50 |
-| test_maze_15 | 0 | 8x8 | 0.2,0.55,0.35 (green) | 0.95,0.9,0.98 (near-white) | 19.16 | -- | -- | -- | -- | **0.097 (SUCCESS)** |
-| test_maze_15 | 1 | 8x8 | 0.2,0.55,0.35 (green) | 0.95,0.9,0.98 (near-white) | 20.44 | 8/64 | 140s (t=100-240s) | 80.4 | 3.37 @ 137s | 3.76 |
+## Question 1: How well does the current controller navigate under clean conditions?
 
-(`COLLISION_THRESHOLD=250` for reference -- `max ps` around 80 means the robot never came
-anywhere close to a wall it didn't correctly perceive.)
+**Short answer: not well. Even with a perfect, uncorrupted camera, the robot never finishes a
+maze in time.**
 
-## maze1 (seed 0, 300s exact-timeout run)
+We ran the robot on all 11 mazes, 2 times each (22 runs total), with the camera completely clean
+(no added noise, blur, darkness, etc.). Results:
 
-Source: `eval/results/maze1_clean_300sim_exact/trials/train_maze_01-clean-na-seed0.csv`.
-10x10 grid maze, `train_maze_01.wbt`, blue walls (`0.15,0.35,0.75`) on pale pink floor
-(`0.95,0.85,0.88`).
+| Outcome | Count | Percent |
+|---|---|---|
+| Finished the maze | 0 | 0% |
+| Crashed into a wall | 12 | 55% |
+| Ran out of time (240 simulated seconds) | 10 | 45% |
 
-- `timeout` at exactly `sim_time_s=300.000`, `dist_to_target=0.90m` (success radius 0.1m),
-  `path_length_m=25.90m`, zero collisions. Average speed ~0.086 m/s.
-- `target_visible` is `False` for all 9,375 frames (100%) -- the robot's front camera never
-  once got line-of-sight down a corridor to the target; the entire run was pure right-hand
-  wall-following (`wall_right` true 51% of steps).
-- Exploration: 7 -> 13 -> 14 -> **16 (flat for 120s, t=90-210s)** -> 22/100 cells by the end.
-  Cells `(1,1)`/`(1,2)` revisited 4x each. It only breaks out and resumes discovery in the
-  final ~90s, ending up close to (but short of) the target by luck of the wall-following path,
-  not because it saw the goal.
-- Harness note: the exact-sim-timeout path (`MAZE_NAV_SIM_TIMEOUT_S`) worked cleanly here --
-  cut at precisely 300.000s, no external wall-clock kill needed, no crash.
+So right now, 0% of clean runs succeed. That's the real starting point — before we even add any
+camera problems, the robot's navigation is already unreliable.
 
-## maze2 (seed 1, rerun after seed 0's spawn-hazard collision)
+**It's not equally bad everywhere.** Some mazes are consistently dangerous, some are safe-but-slow:
 
-10x10 grid maze, `train_maze_02.wbt`, purple walls (`0.45,0.15,0.65`) on pale blue floor
-(`0.85,0.9,0.98`).
+- **Always crashes (both runs):** maze 3, maze 5, maze 6, maze 9. Each of these has its own
+  specific, already-documented bug (see `problem.md`) — for example maze 3's robot slowly drifts
+  into the wall it's supposed to be following, and maze 6's wall color becomes very hard for the
+  camera to pick out from the floor.
+- **Never crashes, but never finishes either:** maze 1, maze 4, maze 7. The robot just drives
+  around forever without a crash. Maze 7 is the single safest maze — the robot never even gets
+  close to a wall during the whole run.
+- **Depends on the run:** maze 2, maze 8, maze 10, maze 11 — one of the two runs crashes, the
+  other times out. The outcome depends on where the robot starts.
 
-- `timeout`, zero collisions, `path_length_m=20.89`, ends at `dist_to_target=3.11m`.
-- Exploration: 30/100 cells, steady discovery with no long dead stall (unlike most other
-  loop-trap mazes) -- still not enough for a 100-cell maze at the controller's ~0.087 m/s pace.
-- **The only maze so far with genuine target sightings under clean conditions**: two real,
-  visually-confirmed glimpses of the red target ball (t~25.6-25.9s and a sustained ~4.5s window
-  at t~117.8-122.3s, confirmed via saved frames and `target_pixel_count`), but neither occurs
-  while steering is actually being influenced by it -- the closest approach of the whole trial
-  (1.675m) happens 10s *before* either sighting, from wall-following alone.
+**Why it never finishes, even in the safe mazes:** looking at the logs, the robot almost never
+actually sees the target object with its camera during a clean run. It is mostly just following
+the right-hand wall and hoping to bump into the target by chance, rather than steering toward it
+on purpose. That's a separate, deeper problem from the corruption-robustness question this project
+is mainly about, but it's worth stating plainly: right now, "finishing the maze" essentially never
+happens, corrupted camera or not.
 
-## maze4 (seed 0)
+---
 
-10x10 grid maze, `train_maze_04.wbt`, navy walls (`0.1,0.2,0.5`) on pale green floor
-(`0.85,0.95,0.85`).
+## Question 2: Which visual corruptions cause failures, and how do success/collision rates change with severity?
 
-- `timeout`, zero collisions, no near-misses (`max ps = 80.4`, nowhere near the 250 threshold).
-- Exploration: 16/100 cells, flat for the **entire back half of the trial** (t=140-240s, 100
-  continuous seconds with zero new cells), cycling a tight ~7-cell cluster.
-  `target_visible` 0%.
-- Drifted away after its best moment: `min dist=2.431m` @ t=78s vs `final dist=2.83m` -- worse
-  than where it started.
+**Short answer: every corruption type makes things worse or equal to clean, never better. They
+split into two clear groups — ones that make the robot blind and crash more as they get
+stronger, and ones that just confuse it into getting stuck, no matter how strong they get.**
 
-## maze8 (seed 0)
+Full table, current controller, 22 runs per row (0 runs ever succeeded, so only crash vs.
+timeout is shown):
 
-9x9 grid maze, `train_maze_08.wbt`, slate-blue walls (`0.3,0.35,0.55`) on pale pink floor
-(`0.96,0.82,0.86`).
+| Corruption type | Severity 1 | Severity 2 | Severity 3 | Severity 4 | Severity 5 |
+|---|---|---|---|---|---|
+| brightness_contrast | 73% crash | 77% crash | 100% crash | 100% crash | 100% crash |
+| low_illumination (too dark) | 59% crash | 86% crash | 100% crash | 100% crash | 100% crash |
+| noise (grainy image) | 55% crash | 77% crash | 91% crash | 95% crash | 100% crash |
+| occlusion (part of view blocked) | 50% crash | 59% crash | 68% crash* | 95% crash | 100% crash |
+| reduced_fov (zoomed-in view) | 59% crash | 73% crash | 91% crash | 91% crash | 91% crash |
+| defocus_blur (out-of-focus) | 55% crash | 55% crash | 50% crash | 45% crash | 45% crash |
+| motion_blur (smeared image) | 50% crash | 50% crash | 45% crash | 50% crash | 50% crash |
 
-- `timeout`, zero collisions, no near-misses (`max ps=80.4`) -- detector properly calibrated
-  here (densities 0.29-0.52, `wall_ahead` fires normally ~2.4% of frames).
-- The **cleanest, most extreme loop-trap case**: only 8/81 cells explored (9.9%), flat for
-  **160 continuous seconds** (t=80-240s). Highest revisit count found until maze12: cell
-  `(3,2)` visited 7 times, `(3,1)` 6 times, three more cells 4 times each -- a tight ~6-7 cell
-  cluster cycled repeatedly. `target_visible` 0%.
-- Drifted away after its best moment: `min dist=1.303m` @ t=54.6s vs `final dist=2.02m`.
-- Useful control case: confirms the loop-trap and the detector-bug collisions tracked in memory
-  are genuinely independent failure modes, not something that always co-occurs.
+(*occlusion severity 3 has the one single successful run out of all 792 — the blocked patch
+happened to land somewhere harmless. Not a real fix, just luck.)
 
-## maze12 (seed 0, held-out test-set maze)
+**Group A — gets steadily more dangerous as it gets stronger:** brightness_contrast,
+low_illumination, noise, occlusion, reduced_fov. All five climb toward 90-100% crashes at the
+highest strength. What they have in common: they all make the wall's color harder to tell apart
+from the floor (washing it out, darkening it, adding speckle, hiding it, or shrinking how much of
+it the camera can see). Once the color signal the robot depends on disappears, the robot simply
+doesn't know a wall is there and drives straight into it.
 
-8x8 grid maze, `testing_worlds/train_maze_12.wbt`, blue walls (`0.15,0.35,0.75`, same
-color choice as maze1) on pale pink floor (`0.95,0.85,0.88`).
+**Group B — stays flat around 45-55% no matter how strong it gets:** defocus_blur, motion_blur.
+Blurring the image spreads colors around but doesn't destroy them, so the wall-color detector
+keeps working, just less precisely. The robot doesn't go blind here — it gets confused and drifts,
+more often ending in a stuck/timeout than a hard crash. Turning the blur up further barely changes
+the outcome, because the color information was never really the thing being lost.
 
-- `timeout`, zero collisions, no near-misses (`max ps=80.4`) -- detector calibrated fine
-  (densities 0.33-0.36 mean, crossing threshold at times, 0.49-0.55 max).
-- Only **8/64 cells explored (12.5%)**, flat for **180 continuous seconds** (t=60-240s), the
-  longest dead stall recorded. Cell `(3,4)` revisited **8 times** -- the highest single-cell
-  revisit count of any maze audited.
-- Drifted away after its best moment: `min dist=1.44m` @ t=104s vs `final dist=1.73m`.
-- `target_visible` 0% -- every pure loop-trap maze (1, 4, 8, 12) has zero sightings; only
-  maze2 has shown any under clean conditions.
+**Bottom line:** the robot's biggest weakness is anything that damages the *color* signal, not
+image sharpness. That single insight — color-dependence is the fragile point — is one of the
+clearest, most useful findings for the paper.
 
-## test_maze_14 (seed 0, held-out test-set maze)
+### What about a "smarter" detector that adapts to lighting? (Baseline 2)
 
-8x8 grid maze, `testing_worlds/test_maze_14.wbt`, magenta walls (`0.55,0.15,0.35`) on
-near-white floor (`0.88,0.92,0.96`).
+We also built and fully tested a second wall-detector that adjusts its color-brightness cutoff
+per-frame instead of using one fixed number, specifically to survive the kind of lighting problem
+described above. Across the same 792 runs, it actually crashed *more* overall (700/792 vs.
+581/792 for the current controller). It does work better in exactly one case it was built for —
+badly washed-out/overexposed frames, where the fixed-cutoff detector goes completely blind (0%
+wall pixels seen) and the adaptive one still sees the wall correctly (96% seen). But in every
+other condition, including a totally clean camera, its "adaptive" cutoff ends up too strict and
+throws away real wall pixels, giving the robot a weaker, later warning before it hits something.
+Full pixel-level explanation of why is in `problem.md`.
 
-- `timeout`, zero collisions, no near-misses (`max ps=80.4`) -- detector calibrated properly
-  (densities range 0.03-0.54, sane values throughout).
-- Exploration: **17/64 cells (26.6%)** -- second-best coverage of any loop-trap maze (after
-  maze2's 30%). Discovery 3->7->10->12->12->13->16->17, then flat for the final 80s
-  (t=160-240s). Cell `(3,0)` revisited 4 times.
-- **By far the richest target visibility seen**: `target_visible` fires on 727 frames (9.7%).
-  Checked the actual saved camera frames (not just the density/pixel-count numbers) to verify
-  these are real: pulled two representative frames (t=74.272s, t=219.168s) and ran the exact
-  HSV red-mask the detector uses -- both show a compact, coherent red/pink stripe visible
-  through a gap in the wall, consistent in position and appearance across frames 145s apart,
-  not scattered noise. So confirmed genuine, but the visibility is **4 distinct bursts**
-  (t~10.8-14.4s, ~74-86s, ~179-183s, ~217-221s -- roughly 23s of visible time total spread
-  across the 210s window), not one continuous sighting as frame count alone might suggest.
-  `target_pixel_count` stays in a modest, consistent 50-150 range in every burst (genuine, if
-  distant/weak, detection -- nothing like maze10's 49,000-pixel false positive),
-  `target_direction` is persistently "left" (drifting to "center" briefly in the second burst).
-- Despite four separate real sightings, `dist_to_target` does NOT shrink over any of these
-  windows -- e.g. 2.20m at the first sighting (t=10.8s) and 2.51m at the last (t=221.4s),
-  moving the wrong way overall even while genuinely seeing the target each time. Best moment
-  overall: `1.64m` @ t=158s (between bursts, from wall-following alone), drifting to
-  `final dist=2.50m`.
-- **This is the strongest evidence yet that seeing the target doesn't reliably help**: four
-  separate, confirmed-genuine sightings, a properly-working detector throughout, and the
-  controller still never converges on it in any of them. Worth treating as a real behavioral
-  finding for the paper (the target-seeking gate isn't effectively engaging even when the
-  signal is present and correct), not just a detector-calibration artifact.
+---
 
-## test_maze_15 (seed 0: success; seed 1: loop-trap rerun)
+## Question 3: Can we detect a navigation decision becoming unreliable before it fails?
 
-8x8 grid maze, `testing_worlds/test_maze_15.wbt`, green walls (`0.2,0.55,0.35`) on near-white
-floor (`0.95,0.9,0.98`).
+**Short answer: yes, there is a real, measurable early-warning signal — but it currently raises
+false alarms far too often to trust on its own.**
 
-**seed 0 -- the only `success` in the entire clean-condition audit.** `dist_to_target=0.0971m`
-at t=222.24s (under the 0.1m radius), zero collisions, `path_length_m=19.16m`. Two clean
-phases: t=0-171.5s is ordinary wall-following exploration (18 cells covered, no target
-visibility), then at t=171.5s the target becomes visible and **stays visible continuously for
-the rest of the trial (51 unbroken seconds)** -- `target_pixel_count` climbs smoothly 221 ->
-16,279 as it approaches, `target_direction` goes "left" -> "center" as it aligns, and
-`dist_to_target` shrinks monotonically the entire time (0.601m -> 0.097m) with no
-backtracking. This is the target-seeking gate working exactly as designed, sustained for the
-whole final approach -- the only time in the whole audit it actually converges. Likely why it
-worked here and not in maze2/test_maze_14: the wall-following path happened to line the robot
-up in open corridor with unbroken line-of-sight for nearly a minute, instead of the target
-flickering in and out mid-turn.
+### What we tested
 
-**seed 1 -- reran to check if success repeats. It doesn't.** `timeout`, `path_length_m=20.44`,
-`final dist=3.76m`. Completely different spawn/target pair (`start=(-3.75,-0.25)`,
-`target=(-0.25,-3.25)` vs seed 0's), and `target_visible=0%` the entire trial -- back to the
-standard loop-trap: only 8/64 cells explored (12.5%), flat for 140 continuous seconds
-(t=100-240s), zero collisions, no near-misses (`max ps=80.4`), densities sane (mean 0.25-0.30).
-**Confirms the seed-0 success was spawn-luck** (landing in a layout with a long open sightline
-to the goal), not a repeatable capability of this maze or the controller -- the maze itself
-isn't special, the random spawn placement was.
+Using only signals the robot itself can already measure every step (no cheating with hidden
+"true" position or distance sensors) — things like how much of the camera view looks like wall
+color, how sharp/bright/colorful the image is, and how fast the wheels are turning — we trained a
+model to answer one question every 1/30th of a second: *"is this robot going to crash in the next
+3 seconds?"*
 
-## Cross-maze pattern
+To keep the test fair, the model was trained on 7 mazes, tuned on 2 different mazes, and only
+graded on the final 2 mazes it had never seen in any form before (train_maze_10 and
+train_maze_11). This matters — it proves any signal found isn't just the model memorizing one
+maze's layout.
 
-Every maze in this file shows the same shape: steady early exploration, then a hard flat stall
-(80-180 continuous seconds with zero new cells) cycling a small cluster of cells, and in four
-of the six cases (4, 8, 12, 14) the robot actually got closer to the target earlier in the run
-than where it ends up -- it finds the right neighborhood and then wanders back out. Target
-visibility under clean conditions is rare (0% in mazes 1/4/8/12) but not always absent: maze2
-had two brief glimpses, and test_maze_14 had 210+ seconds of near-continuous genuine
-visibility -- and even that didn't help it get closer. This is the controller doing exactly
-what it was designed to do -- follow the right-hand wall -- and simply not being fast/smart
-enough to fully solve these particular mazes in 240-300s, and (per test_maze_14) not reliably
-exploiting the target signal even when it's genuinely there. Nothing to fix here as far as the
-detector goes; it's a capability ceiling, not a detector bug -- though the target-seeking gate
-itself may be worth a closer look given test_maze_14's result.
+### What we found
+
+- The model can tell "about to crash" apart from "driving normally" clearly better than random
+  guessing. On a scale where 0.50 = pure guessing and 1.00 = perfect, it scored 0.72-0.87
+  depending on the exact test (0.87 on the tuning mazes, 0.72 on the completely unseen mazes). A
+  simpler model (plain logistic regression) also cleared 0.5 comfortably (0.73-0.78), confirming
+  this isn't a fluke of one particular model.
+- **The signals that matter most**, in order: how much of the right-camera view reads as "wall"
+  color, how much of the front-camera center reads as "wall" color, how sharp the image is, and
+  how saturated (colorful) the image is. This makes intuitive sense — these are exactly the
+  readings that degrade right before a corruption-caused failure.
+- **The catch:** when we tune the model to catch most upcoming crashes (about 80% of them), it
+  also falsely "cries wolf" a lot — roughly 23,000 false alarms per hour of driving in the
+  unseen-maze test. A warning system that fires that often is not usable as-is; the robot (or a
+  human watching it) would learn to ignore it.
+
+### Plain-English verdict
+
+The core idea works: the robot's own everyday perception readings do carry an early warning sign
+before things go wrong, even on mazes the model has never seen. But this first, simplest version
+of the idea is too jumpy — it reacts to single noisy frames instead of a real, sustained trend. The
+natural next step (not yet built) is to only sound the alarm when the warning signal holds steady
+for several frames in a row, rather than acting on any single frame — that should cut the false
+alarms down a lot while keeping the real warnings, and is the direction to try next.
