@@ -1,28 +1,4 @@
-# Results — Three-Week Update
-
-Direct answers to the three questions from the kickoff email, structured around the three work
-items requested for this update. Everything below is measured, not guessed — from a full test
-sweep of 792 runs per detector (11 training mazes x [clean + 7 kinds of camera corruption] x 5
-severity levels x 2 seeds) plus a failure-prediction model trained on the same runs. Every number
-is reproducible: `python eval/run_eval.py --world-set train --timeout 300` regenerates the sweep
-(see `README.md`), and `eval/predictor/artifacts/v1/metrics.json` plus its saved per-row
-predictions back every number in the prediction section without needing to retrain anything.
-
-"The current controller" means the main wall-detector (`ColorWallDetector`, fixed
-color-saturation cutoff). A second detector (`RelativeColorWallDetector`, adaptive cutoff) is
-compared against it in Part 2.
-
-**The three things you asked to understand, answered up front:**
-
-1. **How well does the current controller navigate under clean conditions?** Poorly — 0% success
-   across 22 clean runs. See Part 1a.
-2. **Which corruptions cause failures, and how do rates change with severity?** All of them make
-   things worse or equal to clean, never better, and split into two clear groups by mechanism. See
-   Part 1b.
-3. **Can we detect an unreliable decision before it fails?** Yes, measurably better than naive
-   brightness/blur rules, but with real limits — false alarms remain the open problem. See Part 3.
-
----
+# Results
 
 ## Part 1: Analysis of existing results
 
