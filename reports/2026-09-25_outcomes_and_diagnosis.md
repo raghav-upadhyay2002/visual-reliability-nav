@@ -13,12 +13,15 @@ the trial logs by `eval/report.py`, `eval/diagnose_clean.py` and `eval/budget_ce
   farther than 1 m from their spawn point; most are the spin-lock in mazes 7 and 11. For Baseline 2, 65 of its
   83 no-collision runs are stalled.
 - **Three limits act at once, and each alone would keep success low:** (1) the 240 s time cap: even a *perfect* right-hand
-  wall follower finishes only 5/22 development configurations inside it; (2) collisions: 12/22
-  clean runs; (3) the target is almost never approached: it is seen in 5/22 clean runs and no clean
+  wall follower finishes only 5/22 development configurations inside it; (2) collisions: 9/22
+  clean runs end in a genuine collision (12 logged, 3 of them false, see below); (3) the target is almost never approached: it is seen in 5/22 clean runs and no clean
   run comes within 0.3 m of it (success needs 0.1 m).
-- **Of the 12 clean collisions:** 7 were preceded by an evasive warning that
-  came too late or did too little, 3 were impacts with a decorative clutter prop the
-  detector cannot see, and 2 had no warning at all (maze 6, wall detector blind).
+- **Of the 12 clean collisions logged:** 7 were preceded by an evasive warning that came too late or did too little,
+  2 had no warning at all (maze 6, wall detector blind), and **3 are false collisions**: the robot ran into a decorative clutter prop that does not
+  physically block it but trips the proximity-sensor collision flag (verified in Webots, section 4.3). Those 3 trials ended early on a non-event, so their true outcome is unknown.
+- **False collisions inflate the collision counts throughout:** 43 of Baseline 1's 581 collisions (7.4%) and 7 of Baseline 2's
+  700 match the same signature, and 25 of Baseline 1's 43 are in the two blur conditions. The tables below still score them as collisions,
+  because the collision rule has not been changed yet; those trials should be rerun once it is (section 6).
 - **Correction to the previous update:** Baseline 2's timeout count was overstated (92 -> 83); 9
   runs were killed by the evaluation driver before the time cap and are now reported as unfinished. Details in section 2.
 
@@ -45,7 +48,8 @@ What changed relative to the previous update:
   simulated time (all in mazes 7 and 11, all with under 6.5 m of path and never more than 0.33 m from spawn), so they never reached the cap. They should be rerun.
 - Baseline 1 counts are unchanged (1 / 581 / 210). No run in either baseline had a success and a collision on the same step.
 - The no-collision, stalled and progress columns are new.
-- Attribution changes in the clean diagnosis (section 4): maze 8 seed 1 and maze 9 seed 1 were collisions with decorative clutter
+- **New finding, not yet reflected in the tables:** the collision flag fires on decorative clutter props that do not physically block the robot (section 4.3). Affected trials: 43 in Baseline 1, 7 in Baseline 2.
+- Attribution changes in the clean diagnosis (section 4): maze 8 seed 1 and maze 9 seed 1 were false collisions with decorative clutter
   props, not wall/corner failures; the previous update attributed maze 9 to tight-corner failures from other evidence (maze 9 seed 0 is consistent with that).
 
 ## 3. Outcome table by corruption type and severity: current controller (Baseline 1)
@@ -167,7 +171,8 @@ Distance and progress (medians), same grouping:
   severity, reaching 91-100% at severity 5 for all five. The robot collides almost immediately: at severities 3-5 of brightness/contrast the median path is 0.3 m and every run is stalled.
 - Defocus and motion blur are **not** better than clean: 49-50% collisions against 54.5% clean, with a similar stalled rate to clean
   (34-37% against 36%). They are less damaging than the color corruptions because they barely change what the
-  color-based detector sees, not because they produce safer navigation. Whether any blur run avoided a collision by moving less is checked against matched
+  color-based detector sees, not because they produce safer navigation. 25 of the blur collisions are false prop collisions; excluding them leaves 42/110 (defocus) and 42/110 (motion)
+  collisions, which is a lower bound because those trials ended early. Whether any blur run avoided a collision by moving less is checked against matched
   trajectories for the October 9 update.
 - A "no-collision" run is not a good run: in clean runs 3/22 (13.6%) were no-collision *and* stalled.
 
@@ -192,10 +197,10 @@ Distance and progress (medians), same grouping:
 | M07 | 0 | timeout | 240.0 | 5.3 | 0.05 | 1/64 | 2.04 | 2799 | 301 | timeout: spin-lock (floor read as wall) |
 | M07 | 1 | timeout | 240.0 | 5.3 | 0.05 | 1/64 | 4.59 | 0 | 453 | timeout: spin-lock (floor read as wall) |
 | M08 | 0 | timeout | 240.0 | 20.1 | 2.19 | 8/81 | 1.30 | 0 | 72 | timeout: had time, did not arrive (search / target approach) |
-| M08 | 1 | collided | 54.6 | 4.7 | 1.89 | 8/81 | 3.11 | 66 | 687 | collision: decorative clutter prop (no wall within 8 cm) |
+| M08 | 1 | collided | 54.6 | 4.7 | 1.89 | 8/81 | 3.11 | 66 | 687 | false collision: clutter prop (non-physical, verified) |
 | M09 | 0 | collided | 53.8 | 4.5 | 2.28 | 8/64 | 2.06 | 0 | 265 | collision: warned, still collided (action / geometry) |
-| M09 | 1 | collided | 163.9 | 14.0 | 3.33 | 20/64 | 1.46 | 0 | 234 | collision: decorative clutter prop (no wall within 8 cm) |
-| M10 | 0 | collided | 83.5 | 6.8 | 1.32 | 10/64 | 0.94 | 291 | 260 | collision: decorative clutter prop (no wall within 8 cm) |
+| M09 | 1 | collided | 163.9 | 14.0 | 3.33 | 20/64 | 1.46 | 0 | 234 | false collision: clutter prop (non-physical, verified) |
+| M10 | 0 | collided | 83.5 | 6.8 | 1.32 | 10/64 | 0.94 | 291 | 260 | false collision: clutter prop (non-physical, verified) |
 | M10 | 1 | timeout | 240.0 | 20.8 | 3.79 | 20/64 | 2.45 | 0 | 543 | timeout: perfect wall-follower also needs more than the cap |
 | M11 | 0 | timeout | 240.0 | 5.3 | 0.05 | 1/64 | 2.04 | 3434 | 93 | timeout: spin-lock (floor read as wall) |
 | M11 | 1 | collided | 13.4 | 1.2 | 1.14 | 3/64 | 3.99 | 0 | 342 | collision: warned, still collided (action / geometry) |
@@ -254,11 +259,20 @@ Collisions within 10 s of spawn: 5/12.
   within 10 s of spawn after under 0.3 m of travel: the robot starts at a cell center about 0.25 m from the walls facing a random heading.
 - **No warning (2 runs, both maze 6).** All zone densities stay near zero for the whole trial; the wall's rendered color
   falls outside the detector's band. This matches the pixel-level analysis in `problem.md`.
-- **Clutter props (3 runs: maze 8 seed 1, maze 9 seed 1, maze 10 seed 0).** At impact the robot is 10.0-11.1 cm from a clutter
+- **False collisions with clutter props (3 runs: maze 8 seed 1, maze 9 seed 1, maze 10 seed 0).** At impact the robot is 10.0-11.1 cm from a clutter
   box's center (a 5.5 cm half-width plus the 3.7 cm body radius gives about 9.2 cm at contact), no wall is within 8 cm, both wheels are at full speed, and the proximity sensors read
-  290-330 against a threshold of 250. The wall detector matches the maze's wall color only, so a prop of a different color is invisible to it. **Open point:** the generator comments say
-  these props have no collision geometry and "can never register on a proximity sensor"; the logs show they do register and end the trial. We have not verified whether they also block
-  the robot physically.
+  290-330 against the threshold of 250. The generator comments claim such props "can never register on a proximity sensor". We tested this in Webots
+  (`eval/diagnostics/prop_collision_check/run.py`, headless): the robot drives at full speed straight at a clutter box built from the generator's own template, a real wall segment, or nothing.
+
+  | world | final x (m) | max proximity reading | collision flag first fires | robot stopped by the object? |
+  |---|---|---|---|---|
+  | clutter box at x = -1.25 | -1.963 | 2426 | t = 9.25 s at x = -1.156 | **no, passed through** |
+  | real wall at x = -1.25 | -1.188 | 535 | t = 9.60 s at x = -1.191 | yes |
+  | nothing (arena wall at x = -2.0) | -1.963 | 430 | t = 17.34 s at x = -1.965 | no |
+
+  The prop is **not physical** (the robot drives through it and ends where the empty run ends) yet the sensors spike to about 2,400 as the robot passes through it, so the `ps > 250` flag fires
+  and the trial ends. The flag fires at 9.4 cm from the box's center, matching the 10-11 cm seen in the real trials. These 3 clean collisions are therefore not navigation failures, and
+  the wall detector's blindness to the props does not matter for them; the robot would have continued.
 
 ### 4.4 Timeouts
 
@@ -280,7 +294,7 @@ clutter prop documented earlier rather than the target.
 |---|---|---|
 | Obstacle detection: floor read as wall (spin-lock) | 3 | maze 7 (both seeds), maze 11 seed 0; stays within 5 cm of spawn |
 | Obstacle detection: no warning (color mask blind) | 2 | maze 6, both seeds; densities near zero throughout |
-| Obstacle detection: obstacle the detector cannot see (clutter prop) | 3 | maze 8 s1, maze 9 s1, maze 10 s0; full speed into a prop 10-11 cm away |
+| **False collision** (clutter prop; not a navigation failure) | 3 | maze 8 s1, maze 9 s1, maze 10 s0; robot passes through the prop but the sensors trip the flag; true outcome unknown |
 | Action selection / geometry: warned, still collided | 7 | maze 2 s0, 3 s0, 3 s1, 5 s0, 5 s1, 9 s0, 11 s1; median margin at first warning 7.0 cm |
 | Time cap / search: a perfect follower also needs more than 240 s | 6 | maze 1 (both), 2 s1, 4 (both), 10 s1 |
 | Search / target approach: had time, did not arrive | 1 | maze 8 s0; loop trap, 8/81 cells |
@@ -305,8 +319,9 @@ pixel-level analysis in `problem.md` and `RESULTS.md`; maze 8 seed 1 and maze 9 
 ## 6. Open items and decisions
 
 - **Videos:** clean-vs-corrupted comparison videos are not yet included (placeholders in `RESULTS.md`).
-- **Clutter props:** they end trials via the proximity sensors. Decide whether they are real obstacles the perception must handle (then the wall-color detector is inadequate by design) or decorative
-  (then they should be removed from the development mazes or excluded from the collision measure). Verifying whether they physically block the robot takes one manual run in Webots.
+- **Collision rule (needs a decision):** the collision flag (`any ps > 250`) fires on clutter props that do not physically block the robot. Proposed fix: count a collision only when a ground-truth wall
+  is also within about 8 cm (evaluation-only, never a controller input), keep the props as visual distractors, and rerun the 50 affected trials (43 Baseline 1, 7 Baseline 2).
+  Alternative: remove the props from the development mazes.
 - **Baseline 2 rerun:** the 9 unfinished trials need to be rerun before Baseline 2 numbers are final.
 - **Real-robot platform:** not yet identified; needs to be settled during the first milestone.
 - **Noise reproducibility:** the noise corruption is not seeded, so noise trials are not bit-reproducible; to be fixed before the final sweep.
@@ -392,4 +407,5 @@ Runs: `eval/results/baseline1_full_corruption_sweep/`, `eval/results/baseline2_f
 python eval/report.py --run baseline1_full_corruption_sweep baseline2_full_corruption_sweep --by overall corruption corruption_severity maze
 python eval/diagnose_clean.py --run baseline1_full_corruption_sweep
 python eval/budget_ceiling.py --caps 240 400 600 900
+python eval/diagnostics/prop_collision_check/run.py   # Webots: do clutter props block the robot / trip the collision flag?
 ```

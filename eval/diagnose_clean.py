@@ -38,6 +38,7 @@ CAP_S = 240.0
 BODY_RADIUS_M = 0.037       # E-puck radius: wall clearance at physical contact is about this
 CLUTTER_HIT_M = 0.15        # impact this close to a clutter prop's center, with no wall within WALL_HIT_M
 WALL_HIT_M = 0.08
+CAT_PROP = "false collision: clutter prop (non-physical, verified)"
 EARLY_COLLISION_S = 10.0    # collided this soon after spawn => the spawn pose itself was the hazard
 FORWARD_M_S = 0.1025        # 5 rad/s * 0.0205 m wheel radius
 
@@ -51,6 +52,18 @@ def clutter_positions(world_path):
     text = Path(world_path).read_text(encoding="utf-8")
     return [(float(m.group(1)), float(m.group(2))) for m in
             re.finditer(r'Solid \{\s*translation ([-\d.e]+) ([-\d.e]+) [-\d.e]+.*?name "clutter_[a-z]+_\d+"', text, re.S)]
+
+
+def is_prop_collision(world_name, trial_csv_path):
+    """True iff this trial's last row is a 'collision' with a decorative clutter prop: the impact is within
+    CLUTTER_HIT_M of a prop's center and no wall is within WALL_HIT_M. eval/diagnostics/prop_collision_check
+    shows such props do not physically block the robot but do trip the ps > 250 collision flag."""
+    props = clutter_positions(REPO_ROOT / "training_worlds" / world_name)
+    if not props:
+        return False
+    last = pd.read_csv(trial_csv_path, usecols=["robot_x", "robot_y", "dist_to_nearest_wall_m"]).iloc[-1]
+    nearest = min(math.dist((last["robot_x"], last["robot_y"]), c) for c in props)
+    return bool(nearest < CLUTTER_HIT_M and last["dist_to_nearest_wall_m"] > WALL_HIT_M)
 
 
 def analyze_trial(row):
@@ -95,7 +108,7 @@ def analyze_trial(row):
         if flagged.any():
             out["clearance_at_first_warning_cm"] = 100 * float(clearance[flagged].iloc[0])
         if nearest_clutter < CLUTTER_HIT_M and float(clearance.iloc[-1]) > WALL_HIT_M:
-            out["category"] = "collision: decorative clutter prop (no wall within 8 cm)"
+            out["category"] = CAT_PROP
         elif flagged.any():
             out["category"] = "collision: warned, still collided (action / geometry)"
         else:
@@ -171,8 +184,9 @@ def render(df):
         "Category rules (heuristics over the logs, diagnosis only):",
         f"- collision, no warning: none of {', '.join(EVASIVE_FLAGS)} was true in the {WARNING_WINDOW_S:g} s before impact.",
         "- collision, warned: one of them was true in that window and the robot still collided.",
-        f"- collision, clutter prop: impact within {int(100 * CLUTTER_HIT_M)} cm of a decorative clutter prop's center "
-        f"and no wall within {int(100 * WALL_HIT_M)} cm (checked first).",
+        f"- false collision, clutter prop: impact within {int(100 * CLUTTER_HIT_M)} cm of a decorative clutter prop's center "
+        f"and no wall within {int(100 * WALL_HIT_M)} cm (checked first). Verified non-physical: the robot passes through "
+        "the prop but the proximity sensors spike and trip the collision flag (eval/diagnostics/prop_collision_check).",
         f"- spin-lock: never got farther than {STALL_M:g} m from spawn and wall_ahead was true in more than "
         f"{int(100 * SPIN_LOCK_WALL_AHEAD)}% of frames.",
         f"- 'perfect wall-follower also needs more than the cap': an ideal right-hand follower needs more than {CAP_S:g} s "
