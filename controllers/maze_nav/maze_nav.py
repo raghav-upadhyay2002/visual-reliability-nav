@@ -14,7 +14,7 @@ from controller import Supervisor
 import cv2
 
 from config import (
-    TARGET_RADIUS, COLLISION_THRESHOLD, COLLISION_CONTACT_CLEARANCE_M, RIGHT_CAMERA_SPLIT_RATIO,
+    TARGET_RADIUS, COLLISION_THRESHOLD, RIGHT_CAMERA_SPLIT_RATIO,
     IMAGE_SAMPLE_INTERVAL_S, IMAGE_SAVE_SIZE,
 )
 from camera_utils import get_camera_bgr, frame_quality_metrics
@@ -145,13 +145,11 @@ def main():
 
         dist_to_target = math.dist(robot_xy, target_pos[:2])
         ps_values = [s.getValue() for s in ps_sensors]
-        ps_flag_raw = any(v > COLLISION_THRESHOLD for v in ps_values)
+        collided = any(v > COLLISION_THRESHOLD for v in ps_values)
         dist_to_nearest_wall_m = (
             nearest_wall_distance_m(robot_xy, wall_boxes, world_meta['grid_size'], world_meta['cell_size'])
             if has_grid_meta else ''
         )
-        # Real collision = sensor flag AND a real wall in contact range (props spike the sensors but don't block).
-        collided = ps_flag_raw and (dist_to_nearest_wall_m == '' or dist_to_nearest_wall_m < COLLISION_CONTACT_CLEARANCE_M)
 
         path_length_m += math.dist(prev_xy, robot_xy)
         prev_xy = robot_xy
@@ -284,7 +282,6 @@ def main():
             round(frame_brightness_std_clean, 2), round(frame_saturation_mean_clean, 2),
             round(decision_latency_ms, 4),
             reobserve_active,
-            ps_flag_raw,
         ])
 
         cv2.imshow("Edges", wall_status['edges'])

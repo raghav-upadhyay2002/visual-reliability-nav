@@ -47,7 +47,6 @@ LOG_HEADER = [
     'frame_saturation_mean_clean',
     'decision_latency_ms',
     'reobserve_active',  # stop-and-reobserve guard overrode this step's wheel command (MAZE_NAV_REOBSERVE=1 only)
-    'ps_flag_raw',  # any ps > COLLISION_THRESHOLD, before the ground-truth contact check that defines `collided`
 ]
 
 
