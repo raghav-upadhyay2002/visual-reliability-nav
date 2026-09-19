@@ -26,10 +26,18 @@ from maze_graph import bfs_distance_map, parse_walls, read_grid_meta, xy_to_cell
 #   incomplete       the eval driver's wall-clock kill fired BEFORE the sim cap -- the trial
 #                    never finished; says nothing about the controller, and is not a timeout
 #   no_data / crashed_or_unknown   the controller logged nothing / died without an outcome
-OUTCOMES = ["success", "collided", "timeout", "incomplete", "no_data", "crashed_or_unknown"]
+OUTCOMES = ["success", "collided", "timeout", "incomplete", "false_collision", "no_data", "crashed_or_unknown"]
+
+# A collision needs the proximity-sensor flag AND a real wall within this distance (must match
+# controllers/maze_nav/config.COLLISION_CONTACT_CLEARANCE_M). Logs written before that rule existed can hold
+# a sensor-only "collision" with a decorative prop: those are re-scored as `false_collision`.
+#   false_collision  the sensor flag fired but no wall was within contact range (the trial ended on a non-event;
+#                    its true outcome is unknown, so it is neither a collision nor a timeout -- rerun it)
+CONTACT_CLEARANCE_M = 0.08
 
 
-def classify_outcome(csv_outcome, csv_collided, has_rows, wall_clock_killed, sim_timeout_s):
+def classify_outcome(csv_outcome, csv_collided, has_rows, wall_clock_killed, sim_timeout_s,
+                     csv_wall_clearance_m=None):
     """One outcome from the trial's LAST logged row (csv_outcome / csv_collided)
     plus how the process ended. A logged collision always wins over a logged
     'success', so old logs written before that rule was enforced in
@@ -37,6 +45,8 @@ def classify_outcome(csv_outcome, csv_collided, has_rows, wall_clock_killed, sim
     if not has_rows:
         return "no_data"
     if csv_collided:
+        if csv_wall_clearance_m is not None and csv_wall_clearance_m > CONTACT_CLEARANCE_M:
+            return "false_collision"
         return "collided"
     if csv_outcome in ("success", "timeout", "collided"):
         return csv_outcome
@@ -101,7 +111,7 @@ def classify_trial(trial_id, trial_csv_path, done_ids, force):
 
 _METRIC_COLUMNS = [
     "sim_time_s", "dist_to_target", "collided", "outcome", "path_length_m",
-    "robot_x", "robot_y", "start_x", "start_y", "target_x", "target_y",
+    "robot_x", "robot_y", "start_x", "start_y", "target_x", "target_y", "dist_to_nearest_wall_m",
 ]
 
 # Every distance/progress field trial_metrics() can emit, so consumers can
@@ -112,7 +122,7 @@ METRIC_FIELDS = [
     "net_displacement_m", "max_displacement_from_start_m", "mean_speed_m_s",
     "route_length_m", "route_remaining_final_m", "route_remaining_min_m",
     "route_progress", "route_best_progress",
-    "csv_outcome", "csv_collided",
+    "csv_outcome", "csv_collided", "csv_wall_clearance_m",
 ]
 
 
@@ -195,6 +205,8 @@ def trial_metrics(trial_csv_path, world_path=None):
         "route_progress": None, "route_best_progress": None,
         "csv_outcome": "" if pd.isna(csv_outcome) else str(csv_outcome),
         "csv_collided": str(last["collided"]) == "True",
+        "csv_wall_clearance_m": None if "dist_to_nearest_wall_m" not in df or pd.isna(last["dist_to_nearest_wall_m"])
+        else float(last["dist_to_nearest_wall_m"]),
     }
 
     if world_path is not None and _world_route_grid(str(world_path)) is not None:
@@ -214,6 +226,14 @@ def trial_metrics(trial_csv_path, world_path=None):
             metrics["route_progress"] = _fraction_gained(route_length, remaining[-1])
             metrics["route_best_progress"] = _fraction_gained(route_length, np.nanmin(remaining))
     return metrics
+
+
+def _clearance_m(last_row):
+    """dist_to_nearest_wall_m from a CSV row dict, or None if absent/blank."""
+    try:
+        return float((last_row or {}).get("dist_to_nearest_wall_m", ""))
+    except (TypeError, ValueError):
+        return None
 
 
 def _metrics_for_record(trial, trial_csv_path):
@@ -241,6 +261,7 @@ def build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, launc
         has_rows=last_row is not None,
         wall_clock_killed=launch_result["timed_out"],
         sim_timeout_s=sim_timeout_s,
+        csv_wall_clearance_m=_clearance_m(last_row),
     )
 
     path_length_m = _read_path_length_m(last_row)
@@ -286,6 +307,7 @@ def build_recovered_record(trial, run_name, trial_csv_path, stdout_log_path):
         csv_outcome=last_row.get("outcome", ""),
         csv_collided=last_row.get("collided") == "True",
         has_rows=True, wall_clock_killed=False, sim_timeout_s=None,
+        csv_wall_clearance_m=_clearance_m(last_row),
     )
     path_length_m = _read_path_length_m(last_row)
 

@@ -7,8 +7,9 @@ merged into a single "safe" number:
                    (this is "success")
   collided         a collision ended the trial
   timeout          the sim-time cap was reached: no collision, target not reached
-  unfinished       the eval driver's wall-clock kill fired before the sim cap, or
-                   the controller logged nothing / died. Not a timeout.
+  unfinished       the eval driver's wall-clock kill fired before the sim cap, the
+                   controller logged nothing / died, or (false_collision) the sensor
+                   collision flag fired with no real wall in contact range. Not a timeout.
 
 "No-collision rate" (success + timeout, over ALL trials) is its own column. It
 rewards a robot that never moves, so it is always printed next to distance
@@ -38,7 +39,7 @@ from summary import classify_outcome, load_done_trial_ids, trial_metrics  # noqa
 
 DEFAULT_STALL_M = 1.0  # never got farther than this from the spawn point => "barely moved" (2 cells)
 GROUPINGS = ["overall", "corruption", "corruption_severity", "maze"]
-UNFINISHED = ["incomplete", "no_data", "crashed_or_unknown"]
+UNFINISHED = ["incomplete", "false_collision", "no_data", "crashed_or_unknown"]
 ASSUMED_LEGACY_SIM_CAP_S = 240.0  # records written before sim_timeout_s was stored used the 240 s sim cap
 
 
@@ -60,6 +61,7 @@ def _score_trial(args):
     outcome = classify_outcome(
         csv_outcome=metrics.get("csv_outcome", ""),
         csv_collided=metrics.get("csv_collided", False),
+        csv_wall_clearance_m=metrics.get("csv_wall_clearance_m"),
         has_rows=bool(metrics),
         wall_clock_killed=record.get("timed_out", False),
         sim_timeout_s=sim_cap,
@@ -74,7 +76,7 @@ def _score_trial(args):
         "outcome": outcome,
         "sim_time_s": record.get("sim_time_s"),
         "path_length_m": record.get("path_length_m"),
-        **{k: v for k, v in metrics.items() if k not in ("csv_outcome", "csv_collided")},
+        **{k: v for k, v in metrics.items() if k not in ("csv_outcome", "csv_collided", "csv_wall_clearance_m")},
     }
 
 
@@ -160,7 +162,7 @@ def render(run_name, df, groupings, stall_m):
         "Notes:",
         "- target reached = success: reached the target with no collision, within the time cap.",
         "- no-collision = target reached + timeout, over all n. Unfinished trials (wall-clock kill before "
-        "the sim cap, no data, crash) are in n but count toward neither outcome.",
+        "the sim cap, no data, crash, or a sensor-only false collision) are in n but count toward neither outcome.",
         "- route progress = share of the shortest maze route to the target already covered when the trial "
         "ended (best = at the closest point ever reached). Negative = ended farther along the route than it "
         "started. Straight-line progress is in the per-trial CSV (progress_euclid).",
