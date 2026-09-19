@@ -156,8 +156,10 @@ def main():
 
         print("ps values:", [round(v, 1) for v in ps_values], "collided:", collided)
 
-        outcome = "success" if dist_to_target < TARGET_RADIUS else \
-                  "collided" if collided else \
+        # Success = target reached WITHOUT a collision, within the time cap; a
+        # collision on the same step as reaching the target is a collision.
+        outcome = "collided" if collided else \
+                  "success" if dist_to_target < TARGET_RADIUS else \
                   "timeout" if sim_timeout_s is not None and robot.getTime() >= sim_timeout_s else None
 
         # Captured before corruption, so '*_clean' logging compares against

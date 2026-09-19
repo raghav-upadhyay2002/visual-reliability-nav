@@ -77,13 +77,53 @@ Run `python eval/run_eval.py --help` for the full list of options
 (picking specific worlds/corruptions/severities/seeds, shuffling order,
 etc).
 
+## Outcome definitions
+
+Each trial ends in exactly one outcome. They are reported separately, with
+counts, and never merged:
+
+| Outcome | Meaning |
+| --- | --- |
+| `success` (target reached) | Reached the target with no collision, within the sim-time cap. A collision on the same step as reaching the target is a `collided`. |
+| `collided` | A collision ended the trial. |
+| `timeout` | The sim-time cap was reached: no collision, target not reached. |
+| `incomplete` | The eval driver's wall-clock kill fired *before* the sim cap. The trial never finished, so it says nothing about the controller and is **not** a timeout. (`no_data` and `crashed_or_unknown` are the other "never finished" cases.) |
+
+The **no-collision rate** (`success` + `timeout`, over all trials) is its own
+measure and is never called success: a robot that never moves has a perfect
+one. It is always read next to distance and progress, recorded per trial in
+`summary.jsonl` (and re-derivable from any trial CSV):
+
+- `path_length_m`, `mean_speed_m_s` -- distance traveled.
+- `route_progress` / `route_best_progress` -- share of the shortest maze route
+  to the target covered at the end / at the closest point ever reached
+  (`route_length_m`, `route_remaining_final_m`, `route_remaining_min_m` are the
+  underlying distances). Routed through the real walls via `eval/maze_graph.py`.
+- `progress_euclid` / `best_progress_euclid` -- the same, in straight-line
+  distance (`initial_dist_to_target`, `min_dist_to_target`).
+- `max_displacement_from_start_m` / `net_displacement_m` -- how far the robot
+  ever got from its spawn / ended up. This is what exposes a "safe" robot that
+  spins or jitters in place: it can log meters of path and never leave a 5 cm
+  patch. A trial is called *stalled* if this stays under 1 m (`--stall-m`).
+
 ## Viewing results
 
-Open `eval/results_visualization.ipynb` and run all cells -- it reads every
-`eval/results/*/summary.jsonl` and produces both the outcome charts and the
-full data tables (grouped by corruption type, by severity, and by maze).
-`RESULTS.md` is a hand-curated snapshot of that notebook's tables plus a
-written narrative.
+```bash
+# one table per run -- outcomes with counts, then distance and progress
+python eval/report.py --run baseline1_full_corruption_sweep
+python eval/report.py --run baseline1_full_corruption_sweep baseline2_full_corruption_sweep \
+    --by overall corruption_severity maze --out eval/results/report.md --trials-csv eval/results/trials.csv
+```
+
+`eval/report.py` scores each run on its own (runs are never pooled) and
+re-classifies every trial from its own CSV, so sweeps recorded before these
+rules get the same treatment. Pass `--wall-clock-is-timeout` for a run made
+without `--sim-timeout`, where the wall-clock kill was the time limit.
+
+`eval/results_visualization.ipynb` still charts outcomes, but it pools every
+`eval/results/*/summary.jsonl` -- including different baselines and
+ablations -- into one table, so use `report.py` for any per-run number.
+`RESULTS.md` is a hand-curated snapshot plus a written narrative.
 
 ## Maze2 clean-baseline findings
 

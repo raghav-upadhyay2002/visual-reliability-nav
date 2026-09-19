@@ -267,7 +267,8 @@ def main():
             on_tick=on_tick,
             on_tick_label=label,
         )
-        record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result)
+        record = build_summary_record(trial, run_name, trial_csv_path, stdout_log_path, result,
+                                      sim_timeout_s=args.sim_timeout)
         return label, record, result
 
     if not args.dry_run and to_run:

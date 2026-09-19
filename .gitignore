@@ -18,10 +18,6 @@ eval/predictor/artifacts/*/dataset.csv.gz
 # Clean-vs-corrupted comparison recordings -- large binaries, not committed.
 eval/figures/videos/
 
-# SPL/shortest-path helper -- disconnected from the pipeline for now, kept
-# on disk for future reliability work, not tracked or wired in currently
-eval/maze_graph.py
-
 # Leftover Webots editor-state file -- no actual world lives here anymore,
 # it moved into testing_worlds/
 tier3_worlds/
