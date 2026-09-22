@@ -6,7 +6,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/CarpetFibers.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/ScuffedPlastic.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Fabric.proto"
 WorldInfo {
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
@@ -15,889 +15,403 @@ info [
 }
 Viewpoint {
     orientation 0 2 0 1.52
-    position -3.5 -2.5 10.0
+    position -2.75 -1.75 7.0
     follow "e-puck"
 }
 TexturedBackground {
-  texture "entrance_hall"
-  luminosity 1.0
+  texture "empty_office"
+  luminosity 1.24
 }
 
 TexturedBackgroundLight {
-  texture "entrance_hall"
-  luminosity 1.0
-  castShadows TRUE
+  texture "empty_office"
+  luminosity 1.24
+  castShadows FALSE
 }
 
 Solid {
     children [
 
         RectangleArena {
-            translation -2.5 -2.5 0
+            translation -1.75 -1.75 0
             rotation 1 0 0 0
-            floorSize 5.0 5.0
-            wallAppearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+            floorSize 3.5 3.5
+            wallAppearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
             floorAppearance CarpetFibers {
-                colorOverride 0.97 0.95 0.82
-                type "synthetic"
+                colorOverride 0.16 0.118 0.29
+                type "wooly"
             }
         }
 
 		Wall {
-			translation  -0.5 -4.75  0
-			rotation 1 0 0 0
-			name "wall_0_0_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_0_5_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_0_6_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
 			translation  -0.5 -1.25  0
 			rotation 1 0 0 0
-			name "wall_0_7_e"
+			name "wall_0_4_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.0 -4.25  0
+			translation  -1.0 -2.25  0
 			rotation 1 0 0 0
-			name "wall_1_1_e"
+			name "wall_1_2_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.0 -1.75  0
 			rotation 1 0 0 0
-			name "wall_1_6_e"
+			name "wall_1_3_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.0 -1.25  0
+			translation  -1.0 -0.75  0
 			rotation 1 0 0 0
-			name "wall_1_7_e"
+			name "wall_1_5_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.5 -4.75  0
+			translation  -1.5 -1.25  0
 			rotation 1 0 0 0
-			name "wall_2_0_e"
+			name "wall_2_4_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.5 -3.75  0
+			translation  -2.0 -0.75  0
 			rotation 1 0 0 0
-			name "wall_2_2_e"
+			name "wall_3_5_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_2_5_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.0 -4.25  0
-			rotation 1 0 0 0
-			name "wall_3_1_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.0 -2.75  0
-			rotation 1 0 0 0
-			name "wall_3_4_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.5 -4.25  0
+			translation  -2.5 -2.75  0
 			rotation 1 0 0 0
 			name "wall_4_1_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -2.5 -3.75  0
+			translation  -2.5 -2.25  0
 			rotation 1 0 0 0
 			name "wall_4_2_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.5 -3.25  0
-			rotation 1 0 0 0
-			name "wall_4_3_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -2.5 -1.75  0
 			rotation 1 0 0 0
-			name "wall_4_6_e"
+			name "wall_4_3_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -2.5 -1.25  0
 			rotation 1 0 0 0
-			name "wall_4_7_e"
+			name "wall_4_4_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.0 -4.25  0
-			rotation 1 0 0 0
-			name "wall_5_1_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.0 -3.75  0
-			rotation 1 0 0 0
-			name "wall_5_2_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.0 -3.25  0
-			rotation 1 0 0 0
-			name "wall_5_3_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -3.0 -2.75  0
 			rotation 1 0 0 0
+			name "wall_5_1_e"
+			size 0.05 0.5 0.15
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
+            }
+		}
+
+		Wall {
+			translation  -3.0 -2.25  0
+			rotation 1 0 0 0
+			name "wall_5_2_e"
+			size 0.05 0.5 0.15
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
+            }
+		}
+
+		Wall {
+			translation  -3.0 -1.25  0
+			rotation 1 0 0 0
 			name "wall_5_4_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -3.5 -4.75  0
+			translation  -3.0 -0.75  0
 			rotation 1 0 0 0
-			name "wall_6_0_e"
+			name "wall_5_5_e"
 			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -3.5 -4.25  0
-			rotation 1 0 0 0
-			name "wall_6_1_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.5 -3.75  0
-			rotation 1 0 0 0
-			name "wall_6_2_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.5 -3.25  0
-			rotation 1 0 0 0
-			name "wall_6_3_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_6_5_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.5 -0.75  0
-			rotation 1 0 0 0
-			name "wall_6_8_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -4.25  0
-			rotation 1 0 0 0
-			name "wall_7_1_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -3.75  0
-			rotation 1 0 0 0
-			name "wall_7_2_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -3.25  0
-			rotation 1 0 0 0
-			name "wall_7_3_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -2.75  0
-			rotation 1 0 0 0
-			name "wall_7_4_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -1.75  0
-			rotation 1 0 0 0
-			name "wall_7_6_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.0 -1.25  0
-			rotation 1 0 0 0
-			name "wall_7_7_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.5 -2.75  0
-			rotation 1 0 0 0
-			name "wall_8_4_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_8_5_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_8_6_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.5 -1.25  0
-			rotation 1 0 0 0
-			name "wall_8_7_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.5 -0.75  0
-			rotation 1 0 0 0
-			name "wall_8_8_e"
-			size 0.05 0.5 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.25 -4.0  0
+			translation  -0.25 -2.5  0
 			rotation 1 0 0 0
 			name "wall_0_1_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -0.25 -3.5  0
+			translation  -0.25 -2.0  0
 			rotation 1 0 0 0
 			name "wall_0_2_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.25 -0.5  0
-			rotation 1 0 0 0
-			name "wall_0_8_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.75 -4.0  0
-			rotation 1 0 0 0
-			name "wall_1_1_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -0.75 -3.5  0
-			rotation 1 0 0 0
-			name "wall_1_2_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -0.75 -3.0  0
 			rotation 1 0 0 0
-			name "wall_1_3_s"
+			name "wall_1_0_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -0.75 -2.5  0
 			rotation 1 0 0 0
-			name "wall_1_4_s"
+			name "wall_1_1_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
+            }
+		}
+
+		Wall {
+			translation  -0.75 -1.5  0
+			rotation 1 0 0 0
+			name "wall_1_3_s"
+			size 0.5 0.05 0.15
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -0.75 -1.0  0
 			rotation 1 0 0 0
-			name "wall_1_7_s"
+			name "wall_1_4_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -0.75 -0.5  0
 			rotation 1 0 0 0
-			name "wall_1_8_s"
+			name "wall_1_5_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -1.25 -4.0  0
-			rotation 1 0 0 0
-			name "wall_2_1_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.25 -3.0  0
 			rotation 1 0 0 0
-			name "wall_2_3_s"
+			name "wall_2_0_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.25 -2.5  0
 			rotation 1 0 0 0
-			name "wall_2_4_s"
+			name "wall_2_1_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -1.25 -1.0  0
+			translation  -1.25 -1.5  0
 			rotation 1 0 0 0
-			name "wall_2_7_s"
+			name "wall_2_3_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.25 -0.5  0
 			rotation 1 0 0 0
-			name "wall_2_8_s"
+			name "wall_2_5_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -1.75 -4.5  0
-			rotation 1 0 0 0
-			name "wall_3_0_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -1.75 -3.5  0
-			rotation 1 0 0 0
-			name "wall_3_2_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.75 -3.0  0
 			rotation 1 0 0 0
-			name "wall_3_3_s"
+			name "wall_3_0_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
+            }
+		}
+
+		Wall {
+			translation  -1.75 -2.5  0
+			rotation 1 0 0 0
+			name "wall_3_1_s"
+			size 0.5 0.05 0.15
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.75 -2.0  0
 			rotation 1 0 0 0
-			name "wall_3_5_s"
+			name "wall_3_2_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.75 -1.5  0
 			rotation 1 0 0 0
-			name "wall_3_6_s"
+			name "wall_3_3_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -1.75 -1.0  0
-			rotation 1 0 0 0
-			name "wall_3_7_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -1.75 -0.5  0
 			rotation 1 0 0 0
-			name "wall_3_8_s"
+			name "wall_3_5_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -2.25 -3.5  0
+			translation  -2.25 -3.0  0
 			rotation 1 0 0 0
-			name "wall_4_2_s"
+			name "wall_4_0_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_4_4_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -2.25 -2.0  0
 			rotation 1 0 0 0
-			name "wall_4_5_s"
+			name "wall_4_2_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -2.25 -1.5  0
+			translation  -2.25 -1.0  0
 			rotation 1 0 0 0
-			name "wall_4_6_s"
+			name "wall_4_4_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
-			translation  -2.25 -0.5  0
-			rotation 1 0 0 0
-			name "wall_4_8_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.75 -4.5  0
+			translation  -2.75 -3.0  0
 			rotation 1 0 0 0
 			name "wall_5_0_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.5  0
-			rotation 1 0 0 0
-			name "wall_5_4_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.0  0
-			rotation 1 0 0 0
-			name "wall_5_5_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -2.75 -1.0  0
-			rotation 1 0 0 0
-			name "wall_5_7_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -2.75 -0.5  0
 			rotation 1 0 0 0
-			name "wall_5_8_s"
+			name "wall_5_5_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_6_4_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
 		}
 
 		Wall {
 			translation  -3.25 -1.5  0
 			rotation 1 0 0 0
-			name "wall_6_6_s"
+			name "wall_6_3_s"
 			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
+			appearance Fabric {
+                colorOverride 0.274 0.223 0.655
             }
-		}
-
-		Wall {
-			translation  -3.25 -1.0  0
-			rotation 1 0 0 0
-			name "wall_6_7_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.75 -3.0  0
-			rotation 1 0 0 0
-			name "wall_7_3_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.75 -2.0  0
-			rotation 1 0 0 0
-			name "wall_7_5_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.75 -1.5  0
-			rotation 1 0 0 0
-			name "wall_7_6_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -3.75 -0.5  0
-			rotation 1 0 0 0
-			name "wall_7_8_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.25 -4.0  0
-			rotation 1 0 0 0
-			name "wall_8_1_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_8_4_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.25 -0.5  0
-			rotation 1 0 0 0
-			name "wall_8_8_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.75 -4.5  0
-			rotation 1 0 0 0
-			name "wall_9_0_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Wall {
-			translation  -4.75 -3.5  0
-			rotation 1 0 0 0
-			name "wall_9_2_s"
-			size 0.5 0.05 0.15
-			appearance ScuffedPlastic {
-                colorOverride 0.1 0.55 0.5
-            }
-		}
-
-		Solid {
-			translation -4.25 -2.75 0.055
-			rotation 0 0 1 -1.4509
-			name "clutter_box_0"
-			children [
-				Shape {
-					appearance PBRAppearance {
-						baseColor 0.6 0.27 0.5839
-						roughness 1
-						metalness 0
-					}
-					geometry Box {
-						size 0.11 0.11 0.11
-					}
-				}
-			]
-		}
-
-		Solid {
-			translation -0.25 -3.75 0.1
-			name "clutter_cylinder_1"
-			children [
-				Shape {
-					appearance PBRAppearance {
-						baseColor 0.6 0.4709 0.27
-						roughness 1
-						metalness 0
-					}
-					geometry Cylinder {
-						radius 0.06
-						height 0.2
-					}
-				}
-			]
 		}
 	]
 }
 E-puck {
-  translation -3.75 -3.25 0.0248092
+  translation -0.25 -2.25 0.0248092
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=10;cell_size=0.5;wall_color=0.1,0.55,0.5;floor_color=0.97,0.95,0.82"
+  customData "grid_size=7;cell_size=0.5;wall_color=0.274,0.223,0.655;floor_color=0.16,0.118,0.29;target_cell=6,4;target_mode=dead_end;wall_height=0.15"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
@@ -934,6 +448,6 @@ E-puck {
   ]
 }
 DEF TARGET_BALL Ball {
-  translation -0.25 -4.75 0.030379
+  translation -3.25 -1.25 0.030379
   color 1 0 0
 }

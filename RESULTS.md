@@ -1,5 +1,12 @@
 # Results
 
+> **Superseded maze set (2026-09-21):** everything below was measured against the retired
+> 16-maze set (`train_maze_01..12`, `test_maze_13..15`), still recoverable via git history and
+> backed up in `old_worlds/`. That set has been replaced by a new 20-maze set (14
+> `training_worlds` + 6 `testing_worlds`, see `maze_registry.csv`) with independently varied
+> topology/texture/lighting/target placement. Findings below are historical and not expected to
+> reproduce on the current maze set until it's re-swept.
+
 ## Part 1: Analysis of existing results
 
 ### 1a. Clean-condition baseline, and what actually goes wrong (obstacle detection / target detection / action selection)

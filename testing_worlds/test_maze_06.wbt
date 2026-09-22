@@ -1,0 +1,465 @@
+#VRML_SIM R2025a utf8
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Plastic.proto"
+WorldInfo {
+info [
+    "Simple e-puck simulation that can be controlled with ROS2."
+]
+    title "ROS2 simulation of the e-puck robot"
+}
+Viewpoint {
+    orientation 0 2 0 1.52
+    position -2.31 -1.47 5.88
+    follow "e-puck"
+}
+TexturedBackground {
+  texture "noon_cloudy_countryside"
+  luminosity 1.1
+}
+
+TexturedBackgroundLight {
+  texture "noon_cloudy_countryside"
+  luminosity 1.1
+  castShadows TRUE
+}
+
+Solid {
+    children [
+
+        RectangleArena {
+            translation -1.47 -1.47 0
+            rotation 1 0 0 0
+            floorSize 2.94 2.94
+            wallAppearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+            floorAppearance PBRAppearance {
+                baseColor 0.447 0.361 0.206
+                roughness 1
+                metalness 0
+            }
+        }
+
+		Wall {
+			translation  -0.42 -2.31  0
+			rotation 1 0 0 0
+			name "wall_0_1_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.42 -1.47  0
+			rotation 1 0 0 0
+			name "wall_0_3_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.42 -1.05  0
+			rotation 1 0 0 0
+			name "wall_0_4_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.42 -0.6299999999999999  0
+			rotation 1 0 0 0
+			name "wall_0_5_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.84 -2.31  0
+			rotation 1 0 0 0
+			name "wall_1_1_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.84 -1.89  0
+			rotation 1 0 0 0
+			name "wall_1_2_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.84 -0.6299999999999999  0
+			rotation 1 0 0 0
+			name "wall_1_5_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.26 -2.73  0
+			rotation 1 0 0 0
+			name "wall_2_0_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.68 -2.31  0
+			rotation 1 0 0 0
+			name "wall_3_1_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.68 -1.89  0
+			rotation 1 0 0 0
+			name "wall_3_2_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.68 -1.05  0
+			rotation 1 0 0 0
+			name "wall_3_4_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.1 -2.31  0
+			rotation 1 0 0 0
+			name "wall_4_1_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.1 -0.6299999999999999  0
+			rotation 1 0 0 0
+			name "wall_4_5_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.1 -0.20999999999999996  0
+			rotation 1 0 0 0
+			name "wall_4_6_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -2.73  0
+			rotation 1 0 0 0
+			name "wall_5_0_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -1.89  0
+			rotation 1 0 0 0
+			name "wall_5_2_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -1.05  0
+			rotation 1 0 0 0
+			name "wall_5_4_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -0.6299999999999999  0
+			rotation 1 0 0 0
+			name "wall_5_5_e"
+			size 0.05 0.42 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.63 -2.1  0
+			rotation 1 0 0 0
+			name "wall_1_1_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -0.63 -0.8399999999999999  0
+			rotation 1 0 0 0
+			name "wall_1_4_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.05 -2.52  0
+			rotation 1 0 0 0
+			name "wall_2_0_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.05 -1.68  0
+			rotation 1 0 0 0
+			name "wall_2_2_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.05 -0.41999999999999993  0
+			rotation 1 0 0 0
+			name "wall_2_5_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.47 -2.1  0
+			rotation 1 0 0 0
+			name "wall_3_1_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.47 -0.8399999999999999  0
+			rotation 1 0 0 0
+			name "wall_3_4_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.47 -0.41999999999999993  0
+			rotation 1 0 0 0
+			name "wall_3_5_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.89 -2.52  0
+			rotation 1 0 0 0
+			name "wall_4_0_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.89 -1.68  0
+			rotation 1 0 0 0
+			name "wall_4_2_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.89 -1.26  0
+			rotation 1 0 0 0
+			name "wall_4_3_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -1.89 -0.41999999999999993  0
+			rotation 1 0 0 0
+			name "wall_4_5_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.31 -2.52  0
+			rotation 1 0 0 0
+			name "wall_5_0_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.31 -1.68  0
+			rotation 1 0 0 0
+			name "wall_5_2_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		Wall {
+			translation  -2.31 -1.26  0
+			rotation 1 0 0 0
+			name "wall_5_3_s"
+			size 0.42 0.05 0.15
+			appearance Plastic {
+                colorOverride 0.715 0.625 0.158
+                type "padded"
+            }
+		}
+
+		PointLight {
+			attenuation 0 0 1
+			intensity 2.5
+			location -1.47 -1.47 0.12
+			radius 1.764
+			castShadows FALSE
+		}
+	]
+}
+E-puck {
+  translation -1.89 -2.31 0.0248092
+  rotation 0 0 1 4.71239
+  controller "maze_nav"
+  supervisor TRUE
+  customData "grid_size=7;cell_size=0.42;wall_color=0.715,0.625,0.158;floor_color=0.447,0.361,0.206;target_cell=2,0;target_mode=dead_end;wall_height=0.15"
+  camera_width 256
+  camera_height 192
+  # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
+  # side wall is visible in frame -- helps the color-fraction zone split see
+  # more context, not just a narrow forward sliver. Raised again to 1.4 after
+  # the color-fraction detector was found saturating near-solid-wall (~1.0)
+  # for most of a trial back when cells were 0.15m. Cells are now 0.5m (see
+  # DEFAULT_CELL), which changes the close-range geometry this was tuned
+  # against -- still unconfirmed against a fresh run at the new scale; check
+  # center_density in the CSV log actually ramps instead of saturating.
+  camera_fieldOfView 1.4
+  # Pitched down (positive angle around Y, per the E-puck proto's own
+  # "linear camera mode" reference) so the wall/floor boundary stays in
+  # frame at close range -- level-mounted, the view saturates to all-wall
+  # regardless of true distance. Not yet empirically tuned to an exact angle.
+  camera_rotation 0 1 0 0.3
+  turretSlot [
+    Camera {
+      translation 0 0.02 0
+      rotation 0 0 1 1.5708
+      name "camera_left"
+      fieldOfView 0.84
+      width 256
+      height 192
+    }
+    Camera {
+      translation 0 -0.02 0
+      rotation 0 0 1 -1.5708
+      name "camera_right"
+      fieldOfView 0.84
+      width 256
+      height 192
+    }
+  ]
+}
+DEF TARGET_BALL Ball {
+  translation -1.05 -2.73 0.030379
+  color 1 0 0
+}

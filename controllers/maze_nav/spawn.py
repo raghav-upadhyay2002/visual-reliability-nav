@@ -22,9 +22,17 @@ def _cell_y(n, r, cell):
 
 
 def randomize_spawn(self_node, target_node, seed=None):
-    """Teleport the E-puck and target Ball to random distinct grid cells.
+    """Teleport the E-puck (and, unless the world bakes in a fixed
+    `target_cell`, the target Ball too) to random distinct grid cells.
     Returns (start_xy, target_xy), or None if this world lacks grid/cell
-    customData."""
+    customData.
+
+    Worlds built with a fixed target (tools/build_maze_suite_v2.py's
+    `fix_target=True`, e.g. for the "ball placement mode" variation) set
+    `target_cell` in customData -- only the start cell is randomized then, so
+    that placement choice actually survives into eval trials instead of
+    being overwritten every run. Worlds without it (every pre-existing
+    world) keep the original fully-random behavior."""
     meta = read_world_meta(self_node)
     if 'grid_size' not in meta or 'cell_size' not in meta:
         return None
@@ -36,10 +44,17 @@ def randomize_spawn(self_node, target_node, seed=None):
     def random_cell():
         return rng.randrange(grid_size), rng.randrange(grid_size)
 
-    start_cell = random_cell()
-    target_cell = random_cell()
-    while math.dist(start_cell, target_cell) < min_separation:
+    fixed_target = meta.get('target_cell')
+    if fixed_target is not None:
+        target_cell = (int(fixed_target[0]), int(fixed_target[1]))
+        start_cell = random_cell()
+        while math.dist(start_cell, target_cell) < min_separation:
+            start_cell = random_cell()
+    else:
+        start_cell = random_cell()
         target_cell = random_cell()
+        while math.dist(start_cell, target_cell) < min_separation:
+            target_cell = random_cell()
 
     start_xy = (_cell_x(start_cell[0], cell), _cell_y(grid_size, start_cell[1], cell))
     target_xy = (_cell_x(target_cell[0], cell), _cell_y(grid_size, target_cell[1], cell))

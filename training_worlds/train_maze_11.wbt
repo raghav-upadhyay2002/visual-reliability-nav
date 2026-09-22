@@ -5,7 +5,6 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/CarpetFibers.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Plastic.proto"
 WorldInfo {
 info [
@@ -15,619 +14,903 @@ info [
 }
 Viewpoint {
     orientation 0 2 0 1.52
-    position -3.0 -2.0 8.0
+    position -2.52 -1.8 7.2
     follow "e-puck"
 }
 TexturedBackground {
-  texture "stadium_dry"
-  luminosity 1.0
+  texture "entrance_hall"
+  luminosity 1.36
 }
 
 TexturedBackgroundLight {
-  texture "stadium_dry"
-  luminosity 1.0
-  castShadows TRUE
+  texture "entrance_hall"
+  luminosity 1.36
+  castShadows FALSE
 }
 
 Solid {
     children [
 
         RectangleArena {
-            translation -2.0 -2.0 0
+            translation -1.8 -1.8 0
             rotation 1 0 0 0
-            floorSize 4.0 4.0
+            floorSize 3.6 3.6
             wallAppearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
-            floorAppearance CarpetFibers {
-                colorOverride 0.15 0.15 0.25
-                type "pattern"
+            floorAppearance PBRAppearance {
+                baseColor 0.922 0.596 0.709
+                roughness 1
+                metalness 0
             }
         }
 
 		Wall {
-			translation  -0.5 -3.75  0
+			translation  -0.36 -1.9799999999999998  0
 			rotation 1 0 0 0
-			name "wall_0_0_e"
-			size 0.05 0.5 0.15
+			name "wall_0_4_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.5 -3.25  0
+			translation  -0.36 -1.6199999999999997  0
 			rotation 1 0 0 0
-			name "wall_0_1_e"
-			size 0.05 0.5 0.15
+			name "wall_0_5_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.5 -2.75  0
+			translation  -0.36 -0.8999999999999999  0
 			rotation 1 0 0 0
-			name "wall_0_2_e"
-			size 0.05 0.5 0.15
+			name "wall_0_7_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.5 -0.75  0
+			translation  -0.72 -3.4199999999999995  0
 			rotation 1 0 0 0
-			name "wall_0_6_e"
-			size 0.05 0.5 0.15
+			name "wall_1_0_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.0 -2.75  0
+			translation  -0.72 -3.0599999999999996  0
 			rotation 1 0 0 0
-			name "wall_1_2_e"
-			size 0.05 0.5 0.15
+			name "wall_1_1_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.0 -1.25  0
+			translation  -0.72 -2.34  0
 			rotation 1 0 0 0
-			name "wall_1_5_e"
-			size 0.05 0.5 0.15
+			name "wall_1_3_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.0 -0.25  0
+			translation  -0.72 -1.9799999999999998  0
 			rotation 1 0 0 0
-			name "wall_1_7_e"
-			size 0.05 0.5 0.15
+			name "wall_1_4_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.5 -3.25  0
+			translation  -0.72 -0.17999999999999972  0
+			rotation 1 0 0 0
+			name "wall_1_9_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.08 -3.0599999999999996  0
 			rotation 1 0 0 0
 			name "wall_2_1_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.5 -2.25  0
+			translation  -1.08 -2.34  0
 			rotation 1 0 0 0
 			name "wall_2_3_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.5 -1.75  0
+			translation  -1.08 -1.9799999999999998  0
 			rotation 1 0 0 0
 			name "wall_2_4_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.5 -1.25  0
+			translation  -1.08 -0.5399999999999996  0
 			rotation 1 0 0 0
-			name "wall_2_5_e"
-			size 0.05 0.5 0.15
+			name "wall_2_8_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.0 -3.25  0
+			translation  -1.44 -3.4199999999999995  0
 			rotation 1 0 0 0
-			name "wall_3_1_e"
-			size 0.05 0.5 0.15
+			name "wall_3_0_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.0 -2.75  0
-			rotation 1 0 0 0
-			name "wall_3_2_e"
-			size 0.05 0.5 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -2.0 -2.25  0
+			translation  -1.44 -2.34  0
 			rotation 1 0 0 0
 			name "wall_3_3_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.0 -0.75  0
+			translation  -1.44 -1.2599999999999998  0
 			rotation 1 0 0 0
 			name "wall_3_6_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.5 -3.25  0
+			translation  -1.44 -0.8999999999999999  0
+			rotation 1 0 0 0
+			name "wall_3_7_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.44 -0.5399999999999996  0
+			rotation 1 0 0 0
+			name "wall_3_8_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.7999999999999998 -3.0599999999999996  0
 			rotation 1 0 0 0
 			name "wall_4_1_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_4_3_e"
-			size 0.05 0.5 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -2.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_4_4_e"
-			size 0.05 0.5 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -2.5 -1.25  0
+			translation  -1.7999999999999998 -1.6199999999999997  0
 			rotation 1 0 0 0
 			name "wall_4_5_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.5 -0.75  0
+			translation  -1.7999999999999998 -1.2599999999999998  0
 			rotation 1 0 0 0
 			name "wall_4_6_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.0 -3.75  0
+			translation  -1.7999999999999998 -0.8999999999999999  0
+			rotation 1 0 0 0
+			name "wall_4_7_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.7999999999999998 -0.5399999999999996  0
+			rotation 1 0 0 0
+			name "wall_4_8_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.16 -3.4199999999999995  0
 			rotation 1 0 0 0
 			name "wall_5_0_e"
-			size 0.05 0.5 0.15
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.0 -1.25  0
+			translation  -2.16 -3.0599999999999996  0
 			rotation 1 0 0 0
-			name "wall_5_5_e"
-			size 0.05 0.5 0.15
+			name "wall_5_1_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.5 -3.25  0
+			translation  -2.16 -2.34  0
 			rotation 1 0 0 0
-			name "wall_6_1_e"
-			size 0.05 0.5 0.15
+			name "wall_5_3_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.5 -0.75  0
+			translation  -2.16 -1.9799999999999998  0
 			rotation 1 0 0 0
-			name "wall_6_6_e"
-			size 0.05 0.5 0.15
+			name "wall_5_4_e"
+			size 0.05 0.36 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.25 -2.0  0
+			translation  -2.16 -0.17999999999999972  0
+			rotation 1 0 0 0
+			name "wall_5_9_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -2.6999999999999997  0
+			rotation 1 0 0 0
+			name "wall_6_2_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -2.34  0
+			rotation 1 0 0 0
+			name "wall_6_3_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -1.6199999999999997  0
+			rotation 1 0 0 0
+			name "wall_6_5_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -0.8999999999999999  0
+			rotation 1 0 0 0
+			name "wall_6_7_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.52 -0.5399999999999996  0
+			rotation 1 0 0 0
+			name "wall_6_8_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -3.4199999999999995  0
+			rotation 1 0 0 0
+			name "wall_7_0_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -3.0599999999999996  0
+			rotation 1 0 0 0
+			name "wall_7_1_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -2.6999999999999997  0
+			rotation 1 0 0 0
+			name "wall_7_2_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -2.34  0
+			rotation 1 0 0 0
+			name "wall_7_3_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -1.9799999999999998  0
+			rotation 1 0 0 0
+			name "wall_7_4_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -1.2599999999999998  0
+			rotation 1 0 0 0
+			name "wall_7_6_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -0.8999999999999999  0
+			rotation 1 0 0 0
+			name "wall_7_7_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.88 -0.5399999999999996  0
+			rotation 1 0 0 0
+			name "wall_7_8_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -3.0599999999999996  0
+			rotation 1 0 0 0
+			name "wall_8_1_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -2.6999999999999997  0
+			rotation 1 0 0 0
+			name "wall_8_2_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -2.34  0
+			rotation 1 0 0 0
+			name "wall_8_3_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -1.9799999999999998  0
+			rotation 1 0 0 0
+			name "wall_8_4_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -1.2599999999999998  0
+			rotation 1 0 0 0
+			name "wall_8_6_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.2399999999999998 -0.5399999999999996  0
+			rotation 1 0 0 0
+			name "wall_8_8_e"
+			size 0.05 0.36 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -0.18 -3.2399999999999998  0
+			rotation 1 0 0 0
+			name "wall_0_0_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -0.18 -2.1599999999999997  0
 			rotation 1 0 0 0
 			name "wall_0_3_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.75 -2.5  0
+			translation  -0.54 -2.88  0
+			rotation 1 0 0 0
+			name "wall_1_1_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -0.54 -2.5199999999999996  0
 			rotation 1 0 0 0
 			name "wall_1_2_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.75 -2.0  0
+			translation  -0.54 -1.4399999999999995  0
 			rotation 1 0 0 0
-			name "wall_1_3_s"
-			size 0.5 0.05 0.15
+			name "wall_1_5_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -0.75 -1.5  0
-			rotation 1 0 0 0
-			name "wall_1_4_s"
-			size 0.5 0.05 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -0.75 -0.5  0
+			translation  -0.54 -1.0799999999999996  0
 			rotation 1 0 0 0
 			name "wall_1_6_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.25 -3.5  0
+			translation  -0.54 -0.7199999999999998  0
 			rotation 1 0 0 0
-			name "wall_2_0_s"
-			size 0.5 0.05 0.15
+			name "wall_1_7_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.25 -3.0  0
+			translation  -0.54 -0.3599999999999999  0
 			rotation 1 0 0 0
-			name "wall_2_1_s"
-			size 0.5 0.05 0.15
+			name "wall_1_8_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.25 -2.0  0
+			translation  -0.8999999999999999 -2.5199999999999996  0
 			rotation 1 0 0 0
-			name "wall_2_3_s"
-			size 0.5 0.05 0.15
+			name "wall_2_2_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.25 -1.0  0
+			translation  -0.8999999999999999 -1.4399999999999995  0
 			rotation 1 0 0 0
 			name "wall_2_5_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.75 -2.5  0
+			translation  -0.8999999999999999 -1.0799999999999996  0
 			rotation 1 0 0 0
-			name "wall_3_2_s"
-			size 0.5 0.05 0.15
+			name "wall_2_6_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.75 -1.0  0
+			translation  -0.8999999999999999 -0.7199999999999998  0
 			rotation 1 0 0 0
-			name "wall_3_5_s"
-			size 0.5 0.05 0.15
+			name "wall_2_7_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -1.75 -0.5  0
+			translation  -1.26 -2.88  0
 			rotation 1 0 0 0
-			name "wall_3_6_s"
-			size 0.5 0.05 0.15
+			name "wall_3_1_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.25 -3.5  0
+			translation  -1.26 -1.7999999999999998  0
 			rotation 1 0 0 0
-			name "wall_4_0_s"
-			size 0.5 0.05 0.15
+			name "wall_3_4_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.25 -1.5  0
+			translation  -1.26 -0.3599999999999999  0
+			rotation 1 0 0 0
+			name "wall_3_8_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.6199999999999999 -2.88  0
+			rotation 1 0 0 0
+			name "wall_4_1_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.6199999999999999 -2.1599999999999997  0
+			rotation 1 0 0 0
+			name "wall_4_3_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -1.6199999999999999 -1.7999999999999998  0
 			rotation 1 0 0 0
 			name "wall_4_4_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.75 -3.0  0
-			rotation 1 0 0 0
-			name "wall_5_1_s"
-			size 0.5 0.05 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.5  0
-			rotation 1 0 0 0
-			name "wall_5_2_s"
-			size 0.5 0.05 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.0  0
+			translation  -1.98 -2.1599999999999997  0
 			rotation 1 0 0 0
 			name "wall_5_3_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -2.75 -0.5  0
+			translation  -1.98 -1.4399999999999995  0
 			rotation 1 0 0 0
-			name "wall_5_6_s"
-			size 0.5 0.05 0.15
+			name "wall_5_5_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.25 -3.0  0
+			translation  -1.98 -0.7199999999999998  0
+			rotation 1 0 0 0
+			name "wall_5_7_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.34 -2.88  0
 			rotation 1 0 0 0
 			name "wall_6_1_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_6_2_s"
-			size 0.5 0.05 0.15
-			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
-                type "rough"
-            }
-		}
-
-		Wall {
-			translation  -3.25 -2.0  0
+			translation  -2.34 -2.1599999999999997  0
 			rotation 1 0 0 0
 			name "wall_6_3_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.25 -1.5  0
+			translation  -2.34 -1.4399999999999995  0
 			rotation 1 0 0 0
-			name "wall_6_4_s"
-			size 0.5 0.05 0.15
+			name "wall_6_5_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.25 -0.5  0
+			translation  -2.34 -1.0799999999999996  0
 			rotation 1 0 0 0
 			name "wall_6_6_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.75 -2.5  0
+			translation  -2.34 -0.3599999999999999  0
 			rotation 1 0 0 0
-			name "wall_7_2_s"
-			size 0.5 0.05 0.15
+			name "wall_6_8_s"
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
 		Wall {
-			translation  -3.75 -1.5  0
+			translation  -2.6999999999999997 -3.2399999999999998  0
+			rotation 1 0 0 0
+			name "wall_7_0_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -2.6999999999999997 -1.7999999999999998  0
 			rotation 1 0 0 0
 			name "wall_7_4_s"
-			size 0.5 0.05 0.15
+			size 0.36 0.05 0.18
 			appearance Plastic {
-                colorOverride 0.28 0.3 0.35
+                colorOverride 0.39 0.427 0.676
                 type "rough"
             }
 		}
 
-		Solid {
-			translation -1.25 -3.25 0.055
-			rotation 0 0 1 -1.5542
-			name "clutter_box_0"
-			children [
-				Shape {
-					appearance PBRAppearance {
-						baseColor 0.6 0.27 0.3115
-						roughness 1
-						metalness 0
-					}
-					geometry Box {
-						size 0.11 0.11 0.11
-					}
-				}
-			]
+		Wall {
+			translation  -2.6999999999999997 -1.0799999999999996  0
+			rotation 1 0 0 0
+			name "wall_7_6_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
 		}
 
-		Solid {
-			translation -0.75 -0.25 0.1
-			name "clutter_cylinder_1"
-			children [
-				Shape {
-					appearance PBRAppearance {
-						baseColor 0.4567 0.6 0.27
-						roughness 1
-						metalness 0
-					}
-					geometry Cylinder {
-						radius 0.06
-						height 0.2
-					}
-				}
-			]
+		Wall {
+			translation  -3.06 -1.7999999999999998  0
+			rotation 1 0 0 0
+			name "wall_8_4_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.06 -1.4399999999999995  0
+			rotation 1 0 0 0
+			name "wall_8_5_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
+		}
+
+		Wall {
+			translation  -3.42 -0.7199999999999998  0
+			rotation 1 0 0 0
+			name "wall_9_7_s"
+			size 0.36 0.05 0.18
+			appearance Plastic {
+                colorOverride 0.39 0.427 0.676
+                type "rough"
+            }
 		}
 	]
 }
 E-puck {
-  translation -2.75 -2.25 0.0248092
+  translation -3.06 -1.9799999999999998 0.0248092
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=8;cell_size=0.5;wall_color=0.28,0.3,0.35;floor_color=0.15,0.15,0.25"
+  customData "grid_size=10;cell_size=0.36;wall_color=0.39,0.427,0.676;floor_color=0.922,0.596,0.709;target_cell=7,0;target_mode=dead_end;wall_height=0.18"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
@@ -664,6 +947,6 @@ E-puck {
   ]
 }
 DEF TARGET_BALL Ball {
-  translation -0.25 -3.75 0.030379
+  translation -2.6999999999999997 -3.4199999999999995 0.030379
   color 1 0 0
 }

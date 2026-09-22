@@ -1,5 +1,11 @@
 # maze3 collision: wall-following creep with no distance-proportional feedback
 
+> **Superseded maze set (2026-09-21):** the maze-specific bugs documented below (maze3, maze6,
+> maze7, maze9, maze11, etc.) were found on the retired 16-maze set (`train_maze_01..12`,
+> `test_maze_13..15`), still recoverable via git history and backed up in `old_worlds/`. That set
+> has been replaced by a new 20-maze set (see `maze_registry.csv`); these findings are historical
+> and the numbered mazes referenced below no longer correspond to the current maze files.
+
 **Source:** `manual_runs/manual-20260913_163315.csv` (train_maze_03, 122s manual-driven trial,
 video `maze3_1_1.mp4`), cross-checked against the saved front-camera frames and their color-mask
 ("edge") images at `manual_runs/images/manual-20260913_163315/`.

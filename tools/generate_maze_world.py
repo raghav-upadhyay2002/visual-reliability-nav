@@ -198,22 +198,27 @@ def open_neighbors(n, walls, c, r):
     return result
 
 
-def farthest_pair(n, walls):
-    """BFS-twice over the passage graph for a long, reachable start/target pair."""
-    def bfs(start):
-        dist = {start: 0}
-        q = deque([start])
-        while q:
-            cur = q.popleft()
-            for nb in open_neighbors(n, walls, *cur):
-                if nb not in dist:
-                    dist[nb] = dist[cur] + 1
-                    q.append(nb)
-        farthest = max(dist, key=dist.get)
-        return farthest, dist[farthest]
+def bfs_from(n, walls, start):
+    """Grid-step distance from `start` to every reachable cell, as a dict."""
+    dist = {start: 0}
+    q = deque([start])
+    while q:
+        cur = q.popleft()
+        for nb in open_neighbors(n, walls, *cur):
+            if nb not in dist:
+                dist[nb] = dist[cur] + 1
+                q.append(nb)
+    return dist
 
-    a, _ = bfs((0, 0))
-    b, _ = bfs(a)
+
+def farthest_pair(n, walls, start=(0, 0)):
+    """BFS-twice over the passage graph for a long, reachable start/target
+    pair. `start` anchors the first sweep (default (0, 0), the original
+    behavior) -- the returned pair is (far-from-start, far-from-that)."""
+    dist_from_start = bfs_from(n, walls, start)
+    a = max(dist_from_start, key=dist_from_start.get)
+    dist_from_a = bfs_from(n, walls, a)
+    b = max(dist_from_a, key=dist_from_a.get)
     return a, b
 
 
@@ -334,7 +339,7 @@ TexturedBackgroundLight {{
   luminosity {luminosity}
   castShadows {cast_shadows}
 }}
-
+{directional_tint_block}
 Solid {{
     children [
 
@@ -399,6 +404,28 @@ CLUTTER_CYLINDER_TMPL = """
 		}}
 """
 
+# Optional local light for "uneven, brighter-here-dimmer-there" lighting --
+# additive on top of the skybox's TexturedBackgroundLight, off by default.
+POINT_LIGHT_TMPL = """
+		PointLight {{
+			attenuation 0 0 1
+			intensity {intensity}
+			location {x} {y} {z}
+			radius {radius}
+			castShadows FALSE
+		}}
+"""
+
+# Optional tinted directional light for "color temperature" variation
+# (warm vs. cool) layered over the skybox's own light -- off by default.
+DIRECTIONAL_TINT_TMPL = """DirectionalLight {{
+  direction {dx} {dy} {dz}
+  color {r} {g} {b}
+  intensity {intensity}
+  castShadows FALSE
+}}
+"""
+
 FOOTER_TMPL = """	]
 }}
 E-puck {{
@@ -406,7 +433,7 @@ E-puck {{
   rotation 0 0 1 {erot}
   controller "{controller}"
   supervisor TRUE
-  customData "grid_size={n};cell_size={cell};wall_color={wr},{wg},{wb};floor_color={fr},{fg},{fb}"
+  customData "{custom_data}"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
@@ -486,11 +513,41 @@ def render_clutter(n, walls, exclude, cell, num_clutter, seed, wall_color):
     return snippets
 
 
+def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target_mode=None,
+                       wall_height=None):
+    """Build the E-puck's customData "key=value;..." string. Extra keys are
+    additive -- world_meta.py's parser stores whatever's present, so old
+    consumers ignore new keys and new consumers (spawn.py's fixed-target
+    support) simply find nothing on worlds that don't set them."""
+    wr, wg, wb = wall_color
+    fr, fg, fb = floor_color
+    parts = [
+        f"grid_size={n}", f"cell_size={cell}",
+        f"wall_color={wr},{wg},{wb}", f"floor_color={fr},{fg},{fb}",
+    ]
+    if target_cell is not None:
+        parts.append(f"target_cell={target_cell[0]},{target_cell[1]}")
+    if target_mode is not None:
+        parts.append(f"target_mode={target_mode}")
+    if wall_height is not None:
+        parts.append(f"wall_height={wall_height}")
+    return ";".join(parts)
+
+
 def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.71239,
                 wall_color=(0.15, 0.35, 0.75), floor_color=(0.95, 0.85, 0.88),
                 cell=DEFAULT_CELL, wall_material='flat', floor_material='flat',
                 background='mountains', luminosity=1.0, cast_shadows=False,
-                num_clutter=0, clutter_seed=None):
+                num_clutter=0, clutter_seed=None, wall_height=WALL_HEIGHT,
+                target_mode=None, fix_target=False, point_lights=(), directional_tint=None):
+    """`fix_target`: also bake `target_cell`/`target_mode` into customData so
+    controllers/maze_nav/spawn.py holds the target fixed and only randomizes
+    the start cell at eval time, instead of randomizing both every trial.
+    `point_lights`: iterable of (cell_c, cell_r, intensity, radius) for
+    optional local "brighter here, dimmer there" lighting.
+    `directional_tint`: optional (r, g, b, intensity) for a warm/cool tinted
+    DirectionalLight layered over the skybox light (color-temperature
+    variation). Both default to off, so existing callers are unaffected."""
     ax = ay = round(-n * cell / 2, 10)
     floor_size = round(n * cell, 10)
     vx, vy, vz = round(ax - 2 * cell, 10), ay, round(2 * cell * n, 10)
@@ -505,11 +562,20 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
         f'EXTERNPROTO "{APPEARANCE_PROTO_URL.format(name=name)}"\n' for name in proto_names
     )
 
+    if directional_tint is not None:
+        dr, dg, db, dintensity = directional_tint
+        directional_tint_block = DIRECTIONAL_TINT_TMPL.format(
+            dx=0.4, dy=0.4, dz=-1.0, r=dr, g=dg, b=db, intensity=dintensity,
+        )
+    else:
+        directional_tint_block = ""
+
     out = [WBT_HEADER.format(
         vx=vx, vy=vy, vz=vz, ax=ax, ay=ay, floor_size=floor_size,
         wall_appearance=wall_appearance, floor_appearance=floor_appearance,
         extra_externprotos=extra_externprotos, background=background,
         luminosity=luminosity, cast_shadows="TRUE" if cast_shadows else "FALSE",
+        directional_tint_block=directional_tint_block,
     )]
 
     # Outer-rim positions sit on RectangleArena's own boundary wall -- skip them.
@@ -519,10 +585,10 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     for kind, c, r in sorted(interior_walls):
         if kind == "e":
             x, y, _ = e_wall_translation(n, c, r, cell)
-            sx, sy, sz = WALL_THICKNESS, cell, WALL_HEIGHT
+            sx, sy, sz = WALL_THICKNESS, cell, wall_height
         else:
             x, y, _ = s_wall_translation(n, c, r, cell)
-            sx, sy, sz = cell, WALL_THICKNESS, WALL_HEIGHT
+            sx, sy, sz = cell, WALL_THICKNESS, wall_height
         out.append(WALL_TMPL.format(x=x, y=y, c=c, r=r, kind=kind, sx=sx, sy=sy, sz=sz,
                                      wall_appearance=wall_appearance))
 
@@ -530,11 +596,21 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     out.extend(render_clutter(n, walls, exclude={start, target}, cell=cell,
                                num_clutter=num_clutter, seed=seed, wall_color=wall_color))
 
+    for (pc, pr, intensity, radius) in point_lights:
+        px, py = cell_x(pc, cell), cell_y(n, pr, cell)
+        out.append(POINT_LIGHT_TMPL.format(x=round(px, 10), y=round(py, 10), z=round(wall_height * 0.8, 10),
+                                            intensity=intensity, radius=radius))
+
     ex, ey = cell_x(start[0], cell), cell_y(n, start[1], cell)
     tx, ty = cell_x(target[0], cell), cell_y(n, target[1], cell)
+    custom_data = build_custom_data(
+        n, cell, wall_color, floor_color,
+        target_cell=target if fix_target else None,
+        target_mode=target_mode if fix_target else None,
+        wall_height=wall_height,
+    )
     out.append(FOOTER_TMPL.format(ex=ex, ey=ey, erot=start_rotation, controller=controller,
-                                   n=n, cell=cell, wr=wr, wg=wg, wb=wb, fr=fr, fg=fg, fb=fb,
-                                   tx=tx, ty=ty))
+                                   custom_data=custom_data, tx=tx, ty=ty))
     return "".join(out)
 
 
