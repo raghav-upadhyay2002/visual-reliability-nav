@@ -6,6 +6,7 @@ Everything here operates on the same wall-key vocabulary carve_maze()
 already returns (a set of ("e"|"s", c, r) closed internal boundaries), so
 render_wbt() needs no changes to consume the result.
 """
+import math
 import random
 from collections import deque
 
@@ -46,6 +47,108 @@ def open_room(n, walls, c0, r0, w, h):
             if neighbor in cells:
                 walls.discard(wall_key)
     return walls
+
+
+def path_to_walls(n, path):
+    """Build a wall set for a maze that's a single explicit corridor:
+    `path` is an ordered list of (c, r) grid cells, each consecutive pair
+    must be orthogonally adjacent. Thin wrapper over
+    `branching_path_to_walls` for the common single-corridor case."""
+    return branching_path_to_walls(n, [path])
+
+
+def branching_path_to_walls(n, segments):
+    """Like `path_to_walls`, but for a corridor with branches (a T-junction,
+    a side branch off a main stem, etc.): `segments` is a list of ordered
+    (c, r) cell lists, each independently walked the same way `path_to_walls`
+    walks its single `path` -- consecutive cells within one segment must be
+    orthogonally adjacent, but segments may share cells (e.g. a main stem
+    segment and a side-branch segment that both include the junction cell)
+    to fork the corridor there.
+
+    Only renders walls that actually border the corridor (touch at least one
+    cell from any segment) minus every segment's own passages -- same
+    "clean enclosed hallway, not a scattered grid of unrelated wall
+    fragments" reasoning as path_to_walls."""
+    path_set = set()
+    passages = set()
+    for path in segments:
+        path_set.update(path)
+        for (c0, r0), (c1, r1) in zip(path, path[1:]):
+            dc, dr = c1 - c0, r1 - r0
+            if (dc, dr) == (1, 0):
+                wall_key = ("e", c0, r0)
+            elif (dc, dr) == (-1, 0):
+                wall_key = ("e", c1, r1)
+            elif (dc, dr) == (0, 1):
+                wall_key = ("s", c0, r0)
+            elif (dc, dr) == (0, -1):
+                wall_key = ("s", c1, r1)
+            else:
+                raise ValueError(f"non-adjacent path step {(c0, r0)} -> {(c1, r1)}")
+            passages.add(wall_key)
+
+    walls = set()
+    for wall_key in gmw.all_internal_walls(n):
+        kind, c, r = wall_key
+        cell_a, cell_b = ((c, r), (c + 1, r)) if kind == "e" else ((c, r), (c, r + 1))
+        if wall_key not in passages and (cell_a in path_set or cell_b in path_set):
+            walls.add(wall_key)
+    return walls
+
+
+def compute_chamfer(n, cell, cell_pos, in_delta, out_delta, cut_frac=0.35):
+    """A short diagonal Wall box that cuts the inside corner of a 90° turn
+    at `cell_pos`, turning it into two obtuse (~135°) bends instead of one
+    right angle. `in_delta`/`out_delta` are the (dc, dr) unit steps the
+    robot takes arriving at / leaving this cell (must be perpendicular --
+    this is only meaningful for a 90° turn).
+
+    Geometry: a turn cell has exactly two "closed" sides (not the entry or
+    exit) -- one is a real Wall (the side the corridor came from, now
+    blocked since we turned instead of continuing straight), the other is
+    either a real Wall or the arena's own rim (the side we're not heading
+    towards). Their shared corner is the pivot point of the sharp 90° bend.
+    This returns a diagonal wall centered partway from that corner toward
+    the cell's center, oriented perpendicular to the corner-to-center
+    direction, sized as `cut_frac` of the cell -- i.e. it slices off a
+    triangular wedge of that corner. `cut_frac` is deliberately exposed and
+    not hardcoded: get it building, look at the render, adjust.
+
+    Returns (x, y, length, angle_rad) for generate_maze_world.render_wbt's
+    `chamfers` param. Does NOT shrink/remove the existing straight walls --
+    the diagonal simply overlaps their end by a small amount, which is
+    visually and physically harmless for static wall geometry."""
+    c, r = cell_pos
+    cx, cy = gmw.cell_x(c, cell), gmw.cell_y(n, r, cell)
+    half = cell / 2
+
+    # The two closed-side outward normals, in (dc, dr) grid terms.
+    normal1 = in_delta
+    normal2 = (-out_delta[0], -out_delta[1])
+    combined_dc = normal1[0] + normal2[0]
+    combined_dr = normal1[1] + normal2[1]
+
+    # cell_x is a DEcreasing function of c (more negative x for larger c),
+    # so a +dc step in grid terms is a -x step in world terms -- flip sign.
+    # cell_y is an INcreasing function of r, so dr maps straight to +y.
+    corner_x = cx - half * combined_dc
+    corner_y = cy + half * combined_dr
+
+    to_center_x, to_center_y = cx - corner_x, cy - corner_y
+    mag = math.hypot(to_center_x, to_center_y)
+    ux, uy = to_center_x / mag, to_center_y / mag
+
+    inset = cut_frac * half * math.sqrt(2)
+    diag_x = corner_x + ux * inset
+    diag_y = corner_y + uy * inset
+
+    length = cut_frac * cell
+    # wall's long axis perpendicular to the corner->center direction
+    perp_x, perp_y = -uy, ux
+    angle = math.atan2(perp_y, perp_x)
+
+    return diag_x, diag_y, length, angle
 
 
 def _bfs_parents(n, walls, start):

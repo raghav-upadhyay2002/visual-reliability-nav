@@ -32,7 +32,13 @@ def randomize_spawn(self_node, target_node, seed=None):
     `target_cell` in customData -- only the start cell is randomized then, so
     that placement choice actually survives into eval trials instead of
     being overwritten every run. Worlds without it (every pre-existing
-    world) keep the original fully-random behavior."""
+    world) keep the original fully-random behavior.
+
+    Worlds that are a single explicit corridor path carved out of a larger
+    grid (most cells off-path and fully walled off, e.g. a hand-specified
+    "simple" maze) set `valid_cells` in customData -- both start and target
+    are then drawn only from that list, never the full n x n grid, so a
+    random spawn can't land in an isolated, unreachable pocket."""
     meta = read_world_meta(self_node)
     if 'grid_size' not in meta or 'cell_size' not in meta:
         return None
@@ -41,8 +47,15 @@ def randomize_spawn(self_node, target_node, seed=None):
     rng = random.Random(seed)
     min_separation = grid_size * SPAWN_MIN_SEPARATION_FRACTION
 
-    def random_cell():
-        return rng.randrange(grid_size), rng.randrange(grid_size)
+    raw_valid_cells = meta.get('valid_cells')
+    if raw_valid_cells is not None:
+        valid_cells = [tuple(int(x) for x in pair.split(':')) for pair in raw_valid_cells.split('|')]
+
+        def random_cell():
+            return rng.choice(valid_cells)
+    else:
+        def random_cell():
+            return rng.randrange(grid_size), rng.randrange(grid_size)
 
     fixed_target = meta.get('target_cell')
     if fixed_target is not None:

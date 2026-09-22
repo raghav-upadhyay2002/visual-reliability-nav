@@ -259,6 +259,14 @@ WALL_MATERIALS = {
     'plastic_rough': ('Plastic', 'colorOverride', 'type "rough"'),
     'plastic_padded': ('Plastic', 'colorOverride', 'type "padded"'),
     'fabric': ('Fabric', 'colorOverride', ''),
+    # RedBricks has no colorOverride/baseColor field (fixed brick-red texture)
+    # -- color_field=None tells appearance_snippet() to skip tinting. The
+    # maze's wall_color customData should still be set to roughly match the
+    # actual rendered brick hue for ColorWallDetector's hue-matching.
+    'red_bricks': ('RedBricks', None, ''),
+    'painted_wood': ('PaintedWood', 'colorOverride', ''),
+    'rough_concrete': ('RoughConcrete', 'colorOverride', ''),
+    'porcelain_chevron_tiles': ('PorcelainChevronTiles', 'colorOverride', ''),
 }
 
 FLOOR_MATERIALS = {
@@ -268,6 +276,8 @@ FLOOR_MATERIALS = {
     'carpet_pattern': ('CarpetFibers', 'colorOverride', 'type "pattern"'),
     'matte_paint': ('MattePaint', 'baseColor', ''),
     'glossy_paint': ('GlossyPaint', 'baseColor', ''),
+    'cement_tiles': ('CementTiles', 'colorOverride', ''),
+    'parquetry': ('Parquetry', 'colorOverride', 'type "light strip"'),
 }
 
 # TexturedBackground/TexturedBackgroundLight's non-deprecated skybox presets.
@@ -294,6 +304,9 @@ def appearance_snippet(material_key, registry, color, indent="            "):
                 f"{indent}    metalness 0\n"
                 f"{indent}}}")
     proto_name, color_field, extra = entry
+    if color_field is None:
+        extra_line = f"\n{indent}    {extra}" if extra else ""
+        return f"{proto_name} {{{extra_line}\n{indent}}}"
     extra_line = f"\n{indent}    {extra}" if extra else ""
     return (f"{proto_name} {{\n"
             f"{indent}    {color_field} {r} {g} {b}{extra_line}\n"
@@ -362,6 +375,19 @@ WALL_TMPL = """
 		}}
 """
 
+# A z-rotated wall for chamfering a turn's inside corner (see
+# maze_topology.compute_chamfer) -- same Wall PROTO, just with an arbitrary
+# rotation instead of WALL_TMPL's fixed identity rotation.
+DIAGONAL_WALL_TMPL = """
+		Wall {{
+			translation  {x} {y}  0
+			rotation 0 0 1 {angle}
+			name "wall_chamfer_{idx}"
+			size {length} {thickness} {sz}
+			appearance {wall_appearance}
+		}}
+"""
+
 # Purely decorative -- no boundingObject/Physics, so these can never cause a
 # collision or register on a proximity sensor, regardless of placement.
 CLUTTER_BOX_TMPL = """
@@ -404,12 +430,14 @@ CLUTTER_CYLINDER_TMPL = """
 		}}
 """
 
-# Optional local light for "uneven, brighter-here-dimmer-there" lighting --
-# additive on top of the skybox's TexturedBackgroundLight, off by default.
+# Optional local light for "uneven, brighter-here-dimmer-there" lighting (or
+# a warm/cool-tinted accent light) -- additive on top of the skybox's
+# TexturedBackgroundLight, off by default.
 POINT_LIGHT_TMPL = """
 		PointLight {{
-			attenuation 0 0 1
+			attenuation {att0} {att1} {att2}
 			intensity {intensity}
+			color {r} {g} {b}
 			location {x} {y} {z}
 			radius {radius}
 			castShadows FALSE
@@ -471,7 +499,7 @@ E-puck {{
 }}
 DEF TARGET_BALL Ball {{
   translation {tx} {ty} 0.030379
-  color 1 0 0
+  color 1 0 0{ball_radius_field}
 }}
 """
 
@@ -514,11 +542,21 @@ def render_clutter(n, walls, exclude, cell, num_clutter, seed, wall_color):
 
 
 def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target_mode=None,
-                       wall_height=None):
+                       wall_height=None, valid_cells=None):
     """Build the E-puck's customData "key=value;..." string. Extra keys are
     additive -- world_meta.py's parser stores whatever's present, so old
-    consumers ignore new keys and new consumers (spawn.py's fixed-target
-    support) simply find nothing on worlds that don't set them."""
+    consumers ignore new keys and new consumers (spawn.py's fixed-target /
+    restricted-spawn support) simply find nothing on worlds that don't set
+    them.
+
+    `valid_cells`: optional list of (c, r) grid cells spawn.py should
+    randomize BOTH the start and target within, instead of the full n x n
+    grid -- for a maze that's a single explicit corridor path carved out of
+    a larger grid (most cells off-path and fully walled off), so a random
+    spawn can never land in an isolated, unreachable pocket. Encoded as
+    "c:r|c:r|..." (world_meta.py's generic parser falls back to a plain
+    string for a value with no top-level comma, which this deliberately
+    has none of)."""
     wr, wg, wb = wall_color
     fr, fg, fb = floor_color
     parts = [
@@ -531,6 +569,8 @@ def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target
         parts.append(f"target_mode={target_mode}")
     if wall_height is not None:
         parts.append(f"wall_height={wall_height}")
+    if valid_cells is not None:
+        parts.append("valid_cells=" + "|".join(f"{c}:{r}" for c, r in valid_cells))
     return ";".join(parts)
 
 
@@ -539,7 +579,8 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
                 cell=DEFAULT_CELL, wall_material='flat', floor_material='flat',
                 background='mountains', luminosity=1.0, cast_shadows=False,
                 num_clutter=0, clutter_seed=None, wall_height=WALL_HEIGHT,
-                target_mode=None, fix_target=False, point_lights=(), directional_tint=None):
+                target_mode=None, fix_target=False, point_lights=(), directional_tint=None,
+                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None):
     """`fix_target`: also bake `target_cell`/`target_mode` into customData so
     controllers/maze_nav/spawn.py holds the target fixed and only randomizes
     the start cell at eval time, instead of randomizing both every trial.
@@ -555,9 +596,31 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     fr, fg, fb = floor_color
 
     wall_appearance = appearance_snippet(wall_material, WALL_MATERIALS, wall_color)
-    floor_appearance = appearance_snippet(floor_material, FLOOR_MATERIALS, floor_color, indent="            ")
+    if floor_texture is not None:
+        # A local ImageTexture (e.g. a generated checker pattern) instead of
+        # a registry PROTO -- no EXTERNPROTO needed, just a plain
+        # PBRAppearance pointing at a relative image path (resolved next to
+        # the .wbt file, same as any other relative Webots asset URL).
+        tex_url, tex_scale = floor_texture
+        sx_, sy_ = tex_scale if isinstance(tex_scale, (tuple, list)) else (tex_scale, tex_scale)
+        fr_, fg_, fb_ = floor_color
+        floor_appearance = (
+            f"PBRAppearance {{\n"
+            f"                baseColor {fr_} {fg_} {fb_}\n"
+            f"                baseColorMap ImageTexture {{\n"
+            f"                    url [\"{tex_url}\"]\n"
+            f"                }}\n"
+            f"                textureTransform TextureTransform {{\n"
+            f"                    scale {sx_} {sy_}\n"
+            f"                }}\n"
+            f"                roughness 1\n"
+            f"                metalness 0\n"
+            f"            }}"
+        )
+    else:
+        floor_appearance = appearance_snippet(floor_material, FLOOR_MATERIALS, floor_color, indent="            ")
 
-    proto_names = required_appearance_protos(wall_material, floor_material)
+    proto_names = required_appearance_protos(wall_material, floor_material if floor_texture is None else 'flat')
     extra_externprotos = "".join(
         f'EXTERNPROTO "{APPEARANCE_PROTO_URL.format(name=name)}"\n' for name in proto_names
     )
@@ -592,14 +655,31 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
         out.append(WALL_TMPL.format(x=x, y=y, c=c, r=r, kind=kind, sx=sx, sy=sy, sz=sz,
                                      wall_appearance=wall_appearance))
 
+    for idx, (dx, dy, dlength, dangle) in enumerate(chamfers):
+        out.append(DIAGONAL_WALL_TMPL.format(x=round(dx, 10), y=round(dy, 10), angle=round(dangle, 10),
+                                              idx=idx, length=round(dlength, 10), thickness=WALL_THICKNESS,
+                                              sz=wall_height, wall_appearance=wall_appearance))
+
     seed = clutter_seed if clutter_seed is not None else f"{n}x{n}_{start}_{target}"
     out.extend(render_clutter(n, walls, exclude={start, target}, cell=cell,
                                num_clutter=num_clutter, seed=seed, wall_color=wall_color))
 
-    for (pc, pr, intensity, radius) in point_lights:
+    for light in point_lights:
+        pc, pr, intensity, radius = light[:4]
+        lr, lg, lb = light[4] if len(light) > 4 else (1, 1, 1)
+        # z default matches the original (low, near-floor) placement for
+        # backward compat; att default matches the original pure-quadratic
+        # falloff. Both are overridable per-light -- a low z + pure
+        # quadratic falloff is exactly what produced maze1's and (milder)
+        # maze2's overexposure hot spot: raising z and/or adding a constant
+        # attenuation term spreads the same intensity over a much wider
+        # area instead of concentrating it directly underneath.
+        z = light[5] if len(light) > 5 else wall_height * 0.8
+        att = light[6] if len(light) > 6 else (0, 0, 1)
         px, py = cell_x(pc, cell), cell_y(n, pr, cell)
-        out.append(POINT_LIGHT_TMPL.format(x=round(px, 10), y=round(py, 10), z=round(wall_height * 0.8, 10),
-                                            intensity=intensity, radius=radius))
+        out.append(POINT_LIGHT_TMPL.format(x=round(px, 10), y=round(py, 10), z=round(z, 10),
+                                            intensity=intensity, radius=radius, r=lr, g=lg, b=lb,
+                                            att0=att[0], att1=att[1], att2=att[2]))
 
     ex, ey = cell_x(start[0], cell), cell_y(n, start[1], cell)
     tx, ty = cell_x(target[0], cell), cell_y(n, target[1], cell)
@@ -608,9 +688,12 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
         target_cell=target if fix_target else None,
         target_mode=target_mode if fix_target else None,
         wall_height=wall_height,
+        valid_cells=valid_cells,
     )
+    ball_radius_field = f"\n  radius {ball_radius}" if ball_radius is not None else ""
     out.append(FOOTER_TMPL.format(ex=ex, ey=ey, erot=start_rotation, controller=controller,
-                                   custom_data=custom_data, tx=tx, ty=ty))
+                                   custom_data=custom_data, tx=tx, ty=ty,
+                                   ball_radius_field=ball_radius_field))
     return "".join(out)
 
 

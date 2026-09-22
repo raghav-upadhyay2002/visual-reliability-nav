@@ -5,8 +5,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/CarpetFibers.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/GlossyPaint.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/CementTiles.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/PorcelainChevronTiles.proto"
 WorldInfo {
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
@@ -15,17 +15,17 @@ info [
 }
 Viewpoint {
     orientation 0 2 0 1.52
-    position -3.0 -2.0 8.0
+    position -2.25 -1.25 5.0
     follow "e-puck"
 }
 TexturedBackground {
-  texture "noon_park_empty"
-  luminosity 1.02
+  texture "stadium"
+  luminosity 1.0
 }
 
 TexturedBackgroundLight {
-  texture "noon_park_empty"
-  luminosity 1.02
+  texture "stadium"
+  luminosity 1.0
   castShadows FALSE
 }
 
@@ -33,515 +33,153 @@ Solid {
     children [
 
         RectangleArena {
-            translation -2.0 -2.0 0
+            translation -1.25 -1.25 0
             rotation 1 0 0 0
-            floorSize 4.0 4.0
-            wallAppearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+            floorSize 2.5 2.5
+            wallAppearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
-            floorAppearance CarpetFibers {
-                colorOverride 0.163 0.597 0.412
-                type "synthetic"
+            floorAppearance CementTiles {
+                colorOverride 0.55 0.58 0.62
             }
         }
 
 		Wall {
-			translation  -0.5 -2.75  0
+			translation  -0.5 -1.75  0
 			rotation 1 0 0 0
-			name "wall_0_2_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -0.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_0_3_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_0_1_e"
+			size 0.05 0.5 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
 			translation  -0.5 -0.75  0
 			rotation 1 0 0 0
-			name "wall_0_6_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_0_3_e"
+			size 0.05 0.5 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
-			translation  -1.0 -3.25  0
+			translation  -0.5 -0.25  0
 			rotation 1 0 0 0
-			name "wall_1_1_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_0_4_e"
+			size 0.05 0.5 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
-			translation  -1.0 -1.75  0
-			rotation 1 0 0 0
-			name "wall_1_4_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.5 -3.75  0
-			rotation 1 0 0 0
-			name "wall_2_0_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.5 -2.75  0
+			translation  -1.5 -1.25  0
 			rotation 1 0 0 0
 			name "wall_2_2_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_2_3_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_2_4_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.5 -0.25  0
-			rotation 1 0 0 0
-			name "wall_2_7_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.0 -3.25  0
-			rotation 1 0 0 0
-			name "wall_3_1_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.0 -2.75  0
-			rotation 1 0 0 0
-			name "wall_3_2_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			size 0.05 0.5 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
 			translation  -2.0 -2.25  0
 			rotation 1 0 0 0
-			name "wall_3_3_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_3_0_e"
+			size 0.05 0.5 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
-			translation  -2.0 -1.25  0
+			translation  -0.75 -2.0  0
 			rotation 1 0 0 0
-			name "wall_3_5_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.0 -0.75  0
-			rotation 1 0 0 0
-			name "wall_3_6_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_4_4_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.5 -0.75  0
-			rotation 1 0 0 0
-			name "wall_4_6_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.0 -2.75  0
-			rotation 1 0 0 0
-			name "wall_5_2_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.0 -1.25  0
-			rotation 1 0 0 0
-			name "wall_5_5_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.5 -3.25  0
-			rotation 1 0 0 0
-			name "wall_6_1_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.5 -2.25  0
-			rotation 1 0 0 0
-			name "wall_6_3_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.5 -1.75  0
-			rotation 1 0 0 0
-			name "wall_6_4_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.5 -0.75  0
-			rotation 1 0 0 0
-			name "wall_6_6_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.5 -0.25  0
-			rotation 1 0 0 0
-			name "wall_6_7_e"
-			size 0.05 0.5 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -0.25 -3.5  0
-			rotation 1 0 0 0
-			name "wall_0_0_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -0.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_0_2_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -0.25 -1.5  0
-			rotation 1 0 0 0
-			name "wall_0_4_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -0.75 -3.0  0
-			rotation 1 0 0 0
-			name "wall_1_1_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_1_0_s"
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
 			translation  -0.75 -1.5  0
 			rotation 1 0 0 0
-			name "wall_1_4_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_1_1_s"
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
 			translation  -0.75 -1.0  0
 			rotation 1 0 0 0
-			name "wall_1_5_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_1_2_s"
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
-			translation  -1.25 -3.0  0
+			translation  -1.25 -2.0  0
+			rotation 1 0 0 0
+			name "wall_2_0_s"
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
+            }
+		}
+
+		Wall {
+			translation  -1.25 -1.5  0
 			rotation 1 0 0 0
 			name "wall_2_1_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_2_2_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
 			translation  -1.25 -1.0  0
 			rotation 1 0 0 0
-			name "wall_2_5_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			name "wall_2_2_s"
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
 		Wall {
-			translation  -1.25 -0.5  0
-			rotation 1 0 0 0
-			name "wall_2_6_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.75 -3.5  0
+			translation  -1.75 -2.0  0
 			rotation 1 0 0 0
 			name "wall_3_0_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
+			size 0.5 0.05 0.3
+			appearance PorcelainChevronTiles {
+                colorOverride 0.82 0.78 0.68
             }
 		}
 
-		Wall {
-			translation  -1.75 -1.5  0
-			rotation 1 0 0 0
-			name "wall_3_4_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -1.75 -1.0  0
-			rotation 1 0 0 0
-			name "wall_3_5_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_4_2_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.25 -1.5  0
-			rotation 1 0 0 0
-			name "wall_4_4_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -3.5  0
-			rotation 1 0 0 0
-			name "wall_5_0_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -3.0  0
-			rotation 1 0 0 0
-			name "wall_5_1_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.5  0
-			rotation 1 0 0 0
-			name "wall_5_2_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -2.0  0
-			rotation 1 0 0 0
-			name "wall_5_3_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -1.0  0
-			rotation 1 0 0 0
-			name "wall_5_5_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -2.75 -0.5  0
-			rotation 1 0 0 0
-			name "wall_5_6_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.25 -3.5  0
-			rotation 1 0 0 0
-			name "wall_6_0_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.25 -2.5  0
-			rotation 1 0 0 0
-			name "wall_6_2_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.25 -1.5  0
-			rotation 1 0 0 0
-			name "wall_6_4_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
-		}
-
-		Wall {
-			translation  -3.75 -3.0  0
-			rotation 1 0 0 0
-			name "wall_7_1_s"
-			size 0.5 0.05 0.15
-			appearance GlossyPaint {
-                baseColor 0.415 0.82 0.413
-            }
+		PointLight {
+			attenuation 1 0 0.7
+			intensity 2.0
+			color 1.0 1.0 1.0
+			location -0.25 -1.25 1.0
+			radius 2.5
+			castShadows FALSE
 		}
 	]
 }
 E-puck {
-  translation -3.75 -3.25 0.0248092
+  translation -0.25 -0.25 0.0248092
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=8;cell_size=0.5;wall_color=0.415,0.82,0.413;floor_color=0.163,0.597,0.412;target_cell=5,2;target_mode=dead_end;wall_height=0.15"
+  customData "grid_size=5;cell_size=0.5;wall_color=0.82,0.78,0.68;floor_color=0.55,0.58,0.62;target_cell=2,2;target_mode=handspec_side_branch;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|1:0|1:2|2:0|2:2|3:0"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
@@ -578,6 +216,7 @@ E-puck {
   ]
 }
 DEF TARGET_BALL Ball {
-  translation -2.75 -2.75 0.030379
+  translation -1.25 -1.25 0.030379
   color 1 0 0
+  radius 0.05
 }
