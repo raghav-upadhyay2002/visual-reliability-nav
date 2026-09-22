@@ -25,3 +25,13 @@ tier3_worlds/
 # Older, hand-built world that predates tools/generate_maze_world.py (no
 # randomized spawn support, unlike the generated mazes)
 testing_worlds/mazesolving_test.wbt
+
+# Webots per-user editor state (window/viewpoint/recent-files), auto-created
+# next to every .wbt when opened in the Webots editor -- not meaningful
+# project data, regenerates locally, was previously tracked by mistake
+*.wbproj
+
+# Local backup of the retired 16-maze set (training_worlds/testing_worlds
+# before the 2026-09-21 20-maze rebuild) -- redundant with git history,
+# kept out of the repo so it doesn't get committed as dead weight
+old_worlds/
