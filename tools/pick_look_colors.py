@@ -46,7 +46,7 @@ OVERRIDES = {
     "test_maze_04": dict(floor_material="cement_tiles", floor_color=(0.58, 0.62, 0.70)),
     "train_maze_02": dict(background="entrance_hall"),
     "train_maze_08": dict(background="noon_cloudy_countryside"),
-    "test_maze_03": dict(background="noon_cloudy_countryside"),
+    "test_maze_03": dict(background="empty_office"),
     "test_maze_05": dict(wall_material="flat"),
     "train_maze_05": dict(luminosity=0.8),
     "train_maze_09": dict(luminosity=0.8, background="empty_office"),

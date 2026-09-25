@@ -143,7 +143,7 @@ def parse_args():
 
     parser.add_argument("--timeout", type=float, required=True,
                          help="per-trial wall-clock timeout in seconds (safety net; kills a hung trial)")
-    parser.add_argument("--sim-timeout", type=float, default=None,
+    parser.add_argument("--sim-timeout", type=float, default=240.0,
                          help="exact simulated-time cap in seconds (MAZE_NAV_SIM_TIMEOUT_S) -- "
                               "unlike --timeout, this doesn't depend on --mode=fast's variable "
                               "real-time ratio. Trial still ends early on success/collision.")

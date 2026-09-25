@@ -26,6 +26,30 @@ CAMERA_HFOV_RAD = 1.4
 WALL_AHEAD_CELL_FRACTION = 0.5
 WALL_AHEAD_MIN_COLUMN_COVERAGE = 0.6  # share of centre-strip columns that must show wall
 
+# Right camera (level, 0.02 m right of the robot centre, fov 0.84): its height was
+# fitted the same way from logged right_contact_row (row = 0.5 + f*h/D / image_height).
+# "Wall on the right" fires when the wall base is as low in the right image as a
+# wall this fraction of the cell size away (robot centre to wall surface).
+CAMERA_RIGHT_HEIGHT_M = 0.05
+CAMERA_RIGHT_HFOV_RAD = 0.84
+CAMERA_RIGHT_OFFSET_M = 0.02
+RIGHT_WALL_CELL_FRACTION = 0.6
+RIGHT_WALL_MIN_COLUMN_COVERAGE = 0.6
+# Front-right (thin stubs / door jambs seen end-on): distance-based check on the
+# right third of the front image, fraction of the cell size.
+FRONT_RIGHT_CELL_FRACTION = 0.4
+FRONT_RIGHT_MIN_COVERAGE = 0.04
+
+# Search / turn behaviour (frames at ~32 ms)
+POST_TURN_FRAMES = 25          # keep turning left up to ~90 deg after the wall ahead clears, until a right wall is seen
+SEARCH_CURVE_FRAMES = 94       # curve right at most ~3 s when no wall is on the right, then drive straight
+SIDE_QUIET_FRAMES = 31         # target steering only after ~1 s with no left / front-right wall flag
+FLIP_WINDOW_FRAMES = 62        # ~2 s
+FLIP_LIMIT = 3                 # more turn-direction flips than this in the window -> wall-follow only
+COMMIT_WALL_FRAMES = 62        # ~2 s of wall-following with target steering off
+ESCAPE_TURN_FRAMES = 50        # ~1.6 s turning in place (about 180 deg) when the flip limit trips
+FRONT_RIGHT_STEER_FRACTION = 0.6  # left/right wheel speed ratio when steering away from a front-right wall
+
 # Recovery when boxed in (wall ahead, left and right)
 BACKUP_FRAMES = 12
 BACKUP_COOLDOWN_FRAMES = 40

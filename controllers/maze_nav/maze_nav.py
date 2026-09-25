@@ -15,7 +15,7 @@ import cv2
 
 from config import (
     TARGET_RADIUS, COLLISION_THRESHOLD, COLLISION_CLEARANCE_M, RIGHT_CAMERA_SPLIT_RATIO,
-    WALL_AHEAD_CELL_FRACTION,
+    WALL_AHEAD_CELL_FRACTION, RIGHT_WALL_CELL_FRACTION, FRONT_RIGHT_CELL_FRACTION,
     IMAGE_SAMPLE_INTERVAL_S, IMAGE_SAVE_SIZE,
 )
 from camera_utils import get_camera_bgr, frame_quality_metrics
@@ -103,8 +103,12 @@ def main():
             return WallDetector()
         if detector_variant == 'relative':
             return RelativeColorWallDetector(world_meta['wall_color'])
-        ahead_distance_m = WALL_AHEAD_CELL_FRACTION * world_meta['cell_size'] if 'cell_size' in world_meta else None
-        return ColorWallDetector(world_meta['wall_color'], ahead_distance_m=ahead_distance_m)
+        cell = world_meta.get('cell_size')
+        return ColorWallDetector(
+            world_meta['wall_color'],
+            ahead_distance_m=WALL_AHEAD_CELL_FRACTION * cell if cell else None,
+            front_right_distance_m=FRONT_RIGHT_CELL_FRACTION * cell if cell else None,
+        )
 
     wall_detector = make_wall_detector()
     right_wall_hue = wall_detector.wall_hue if use_color_detection else None
@@ -120,8 +124,10 @@ def main():
             return detect_walls_status_right_relative(
                 img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
             )
+        cell = world_meta.get('cell_size')
         return detect_walls_status_right_color(
-            img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO
+            img_bgr_right, right_wall_hue, split_ratio=RIGHT_CAMERA_SPLIT_RATIO,
+            right_distance_m=RIGHT_WALL_CELL_FRACTION * cell if cell else None,
         )
 
     # Ground-truth (eval-only) wall geometry for a calibrated distance signal,

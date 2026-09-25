@@ -17,12 +17,12 @@ Viewpoint {
     follow "e-puck"
 }
 TexturedBackground {
-  texture "noon_cloudy_countryside"
+  texture "empty_office"
   luminosity 0.6
 }
 
 TexturedBackgroundLight {
-  texture "noon_cloudy_countryside"
+  texture "empty_office"
   luminosity 0.6
   castShadows FALSE
 }
