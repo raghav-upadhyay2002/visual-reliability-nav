@@ -542,7 +542,7 @@ def render_clutter(n, walls, exclude, cell, num_clutter, seed, wall_color):
 
 
 def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target_mode=None,
-                       wall_height=None, valid_cells=None):
+                       wall_height=None, valid_cells=None, spawn_pair=None):
     """Build the E-puck's customData "key=value;..." string. Extra keys are
     additive -- world_meta.py's parser stores whatever's present, so old
     consumers ignore new keys and new consumers (spawn.py's fixed-target /
@@ -571,6 +571,12 @@ def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target
         parts.append(f"wall_height={wall_height}")
     if valid_cells is not None:
         parts.append("valid_cells=" + "|".join(f"{c}:{r}" for c, r in valid_cells))
+    if spawn_pair is not None:
+        # (robot_cell, ball_cell, heading_canonical, heading_swapped): used by
+        # controllers/maze_nav/spawn.py for the "canonical"/"swapped" seeds.
+        (sc, sr), (tc, tr), h_canon, h_swap = spawn_pair
+        parts += [f"canon_start={sc},{sr}", f"canon_target={tc},{tr}",
+                  f"canon_heading={h_canon}", f"swap_heading={h_swap}"]
     return ";".join(parts)
 
 
@@ -580,7 +586,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
                 background='mountains', luminosity=1.0, cast_shadows=False,
                 num_clutter=0, clutter_seed=None, wall_height=WALL_HEIGHT,
                 target_mode=None, fix_target=False, point_lights=(), directional_tint=None,
-                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None):
+                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None, decoys=(), pillars=(), spawn_pair=None):
     """`fix_target`: also bake `target_cell`/`target_mode` into customData so
     controllers/maze_nav/spawn.py holds the target fixed and only randomizes
     the start cell at eval time, instead of randomizing both every trial.
@@ -664,6 +670,31 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     out.extend(render_clutter(n, walls, exclude={start, target}, cell=cell,
                                num_clutter=num_clutter, seed=seed, wall_color=wall_color))
 
+    # Explicitly placed non-target props (collision-free, like clutter):
+    # each is (col, row, "box"|"cylinder", (r, g, b)).
+    for idx, (dc, dr, shape, dcolor) in enumerate(decoys):
+        x, y = cell_x(dc, cell), cell_y(n, dr, cell)
+        if shape == "box":
+            size = cell * 0.22
+            out.append(CLUTTER_BOX_TMPL.format(
+                x=round(x, 10), y=round(y, 10), z=round(size / 2, 10), rot=0.0, idx=f"decoy_{idx}",
+                r=dcolor[0], g=dcolor[1], b=dcolor[2],
+                sx=round(size, 10), sy=round(size, 10), sz=round(size, 10)))
+        else:
+            radius_, height = cell * 0.12, cell * 0.4
+            out.append(CLUTTER_CYLINDER_TMPL.format(
+                x=round(x, 10), y=round(y, 10), z=round(height / 2, 10), idx=f"decoy_{idx}",
+                r=dcolor[0], g=dcolor[1], b=dcolor[2],
+                radius=round(radius_, 10), height=round(height, 10)))
+
+    # Free-standing square posts, each (col, row, side_m), rendered as Wall
+    # nodes (wall appearance) so they collide like walls and are picked up by
+    # wall_geometry.collect_wall_boxes -- a plain Solid would not be.
+    for idx, (pc, pr, side) in enumerate(pillars):
+        out.append(WALL_TMPL.format(x=round(cell_x(pc, cell), 10), y=round(cell_y(n, pr, cell), 10),
+                                     c="pillar", r=idx, kind="x", sx=side, sy=side, sz=wall_height,
+                                     wall_appearance=wall_appearance))
+
     for light in point_lights:
         pc, pr, intensity, radius = light[:4]
         lr, lg, lb = light[4] if len(light) > 4 else (1, 1, 1)
@@ -688,7 +719,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
         target_cell=target if fix_target else None,
         target_mode=target_mode if fix_target else None,
         wall_height=wall_height,
-        valid_cells=valid_cells,
+        valid_cells=valid_cells, spawn_pair=spawn_pair,
     )
     ball_radius_field = f"\n  radius {ball_radius}" if ball_radius is not None else ""
     out.append(FOOTER_TMPL.format(ex=ex, ey=ey, erot=start_rotation, controller=controller,

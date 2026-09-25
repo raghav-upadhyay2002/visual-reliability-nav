@@ -44,6 +44,27 @@ def randomize_spawn(self_node, target_node, seed=None):
         return None
     grid_size, cell = meta['grid_size'], meta['cell_size']
 
+    # Two fixed scenarios instead of a random draw, selected by seed name:
+    #   "canonical": robot at canon_start, ball at canon_target
+    #   "swapped":   robot at canon_target, ball at canon_start
+    # Both use the heading baked in at build time (facing along the shortest
+    # route). Worlds without canon_* metadata fall through to random spawning.
+    mode = str(seed).lower() if seed is not None else None
+    if mode in ('canonical', 'swapped') and 'canon_start' in meta and 'canon_target' in meta:
+        canon_start = tuple(int(v) for v in meta['canon_start'])
+        canon_target = tuple(int(v) for v in meta['canon_target'])
+        if mode == 'canonical':
+            robot_cell, ball_cell, heading = canon_start, canon_target, meta['canon_heading']
+        else:
+            robot_cell, ball_cell, heading = canon_target, canon_start, meta['swap_heading']
+        start_xy = (_cell_x(robot_cell[0], cell), _cell_y(grid_size, robot_cell[1], cell))
+        target_xy = (_cell_x(ball_cell[0], cell), _cell_y(grid_size, ball_cell[1], cell))
+        self_node.getField('translation').setSFVec3f([start_xy[0], start_xy[1], EPUCK_RESTING_Z])
+        self_node.getField('rotation').setSFRotation([0, 0, 1, heading])
+        self_node.resetPhysics()
+        target_node.getField('translation').setSFVec3f([target_xy[0], target_xy[1], BALL_RESTING_Z])
+        return start_xy, target_xy
+
     rng = random.Random(seed)
     min_separation = grid_size * SPAWN_MIN_SEPARATION_FRACTION
 
