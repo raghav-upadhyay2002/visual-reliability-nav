@@ -114,25 +114,11 @@ def xy_to_cell(x, y, n, cell):
 
 
 def shortest_path_length_m(wbt_path, start_xy, target_xy):
-    """Shortest-path length in meters between two world positions, routed
-    through the maze's actual walls. None if the world has no grid
-    customData or the maze is unexpectedly disconnected."""
-    text = Path(wbt_path).read_text(encoding='utf-8')
-    meta = read_grid_meta(text)
-    if meta is None:
-        return None
-    n, cell = meta
-
-    walls = parse_walls(text)
-    start_x, start_y = start_xy
-    target_x, target_y = target_xy
-    start_cell = xy_to_cell(start_x, start_y, n, cell)
-    target_cell = xy_to_cell(target_x, target_y, n, cell)
-
-    steps = bfs_shortest_steps(start_cell, target_cell, n, walls)
-    if steps is None:
-        return None
-    return steps * cell
+    """Shortest route in meters between two world positions, computed from the
+    maze's actual wall shapes (see route_geometry.py), not the grid wall names.
+    None if the world has no grid customData or the target is unreachable."""
+    from route_geometry import shortest_path_length_m as _geometric
+    return _geometric(wbt_path, start_xy, target_xy)
 
 
 def compute_spl(outcome, path_length_m, shortest_path_m):

@@ -7,7 +7,13 @@ a fixed threshold, so it generalizes across mazes.
 import cv2
 import numpy as np
 
-from config import WALL_CONSECUTIVE_FRAMES, WALL_AHEAD_CONSECUTIVE_FRAMES, WALL_TURN_HOLD_FRAMES
+import math
+
+from config import (
+    WALL_CONSECUTIVE_FRAMES, WALL_AHEAD_CONSECUTIVE_FRAMES, WALL_TURN_HOLD_FRAMES,
+    CAMERA_HEIGHT_M, CAMERA_FORWARD_M, CAMERA_PITCH_RAD, CAMERA_HFOV_RAD,
+    WALL_AHEAD_MIN_COLUMN_COVERAGE,
+)
 
 WALL_FRAC_THRESHOLD = 0.45
 HUE_TOLERANCE = 12
@@ -38,13 +44,41 @@ def _color_mask(img_bgr, hue, tolerance=HUE_TOLERANCE, min_saturation=MIN_SATURA
     return mask
 
 
+def contact_row_fraction(distance_m, img_height, img_width):
+    """Image row (as a fraction of image height, 0 = top) where the base of a
+    wall `distance_m` ahead of the robot centre appears, from the fixed front
+    camera geometry. Larger = lower in the image = closer. inf when the base
+    is directly under the camera."""
+    ahead = distance_m - CAMERA_FORWARD_M
+    if ahead <= 0:
+        return math.inf
+    focal_px = (img_width / 2) / math.tan(CAMERA_HFOV_RAD / 2)
+    angle_below_axis = math.atan(CAMERA_HEIGHT_M / ahead) - CAMERA_PITCH_RAD
+    return (img_height / 2 + focal_px * math.tan(angle_below_axis)) / img_height
+
+
+def wall_contact_row(zone_mask, min_column_pixels=4):
+    """(row fraction, column coverage): where the wall meets the floor in this
+    strip -- the median, over columns that show wall, of the lowest wall pixel.
+    Row fraction is None when no column shows wall."""
+    height = zone_mask.shape[0]
+    has_wall = np.count_nonzero(zone_mask, axis=0) >= min_column_pixels
+    coverage = float(has_wall.mean())
+    if not has_wall.any():
+        return None, coverage
+    lowest = height - 1 - np.argmax(zone_mask[::-1, has_wall] > 0, axis=0)
+    return float(np.median(lowest)) / height, coverage
+
+
 class ColorWallDetector:
     """Estimate wall presence ahead/left/right from what fraction of each
     front-camera zone matches this maze's wall color."""
 
-    def __init__(self, wall_color_rgb, frac_threshold=WALL_FRAC_THRESHOLD):
+    def __init__(self, wall_color_rgb, frac_threshold=WALL_FRAC_THRESHOLD, ahead_distance_m=None):
         self.wall_hue = _rgb_to_hue(wall_color_rgb)
         self.frac_threshold = frac_threshold
+        # None keeps the old fill-fraction-only rule
+        self.ahead_distance_m = ahead_distance_m
         self._center_count = 0
         self._left_count = 0
         self._right_count = 0
@@ -66,12 +100,21 @@ class ColorWallDetector:
 
         t = self.frac_threshold
 
+        contact_row, coverage = wall_contact_row(center_zone)
+        wall_close = False
+        if self.ahead_distance_m is not None and contact_row is not None:
+            trigger_row = contact_row_fraction(self.ahead_distance_m, height, width)
+            wall_close = coverage >= WALL_AHEAD_MIN_COLUMN_COVERAGE and contact_row >= trigger_row
+        # the fill fraction stays as a backstop for when the boundary is lost
+        # (wall filling the whole strip, or the floor edge hidden)
+        center_wall = wall_close or center_frac > t
+
         # "Ahead" is center-only -- gating on all three zones meant the
         # robot rarely triggered it and drove straight into walls.
         if self._center_hold_remaining > 0:
             self._center_hold_remaining -= 1
             wall_ahead = True
-        elif center_frac > t:
+        elif center_wall:
             self._center_count += 1
             wall_ahead = self._center_count >= WALL_AHEAD_CONSECUTIVE_FRAMES
             if wall_ahead:
@@ -114,6 +157,7 @@ class ColorWallDetector:
             'left_density': left_frac,
             'center_density': center_frac,
             'right_density': right_frac,
+            'contact_row': '' if contact_row is None else contact_row,
             'edges': mask,
         }
 
@@ -131,9 +175,16 @@ def detect_walls_status_right_color(img_bgr_right, wall_hue, split_ratio, frac_t
     mask = _color_mask(img_bottom_right, wall_hue)
     wall_frac = cv2.countNonZero(mask) / mask.size
 
+    # Where the wall meets the floor across the whole right image (level
+    # camera, so a wall running alongside gives one row for every column).
+    full_mask = _color_mask(img_bgr_right, wall_hue)
+    contact_row, coverage = wall_contact_row(full_mask)
+
     return {
         'wall_right': wall_frac > frac_threshold,
         'mean_right': wall_frac,
+        'contact_row_right': '' if contact_row is None else contact_row,
+        'coverage_right': coverage,
         'img_bottom_right': img_bottom_right,
         'edges': mask,
     }

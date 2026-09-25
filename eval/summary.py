@@ -17,7 +17,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from maze_graph import bfs_distance_map, parse_walls, read_grid_meta, xy_to_cell  # noqa: E402
+from maze_graph import read_grid_meta  # noqa: E402
+from route_geometry import route_remaining_m  # noqa: E402
 
 # Outcome vocabulary. Exactly one per trial; never merged with each other:
 #   success          target reached, no collision, within the time cap
@@ -117,26 +118,9 @@ METRIC_FIELDS = [
 
 
 @functools.lru_cache(maxsize=None)
-def _world_route_grid(world_path):
-    """(grid_size, cell_size, walls) for a maze world, or None if it has no grid metadata."""
-    text = Path(world_path).read_text(encoding="utf-8")
-    meta = read_grid_meta(text)
-    if meta is None:
-        return None
-    return meta[0], meta[1], frozenset(parse_walls(text))
-
-
-@functools.lru_cache(maxsize=None)
-def _route_steps_grid(world_path, target_cell):
-    """(n x n array of grid steps to target_cell indexed [row, col], NaN where
-    unreachable), plus cell size in meters."""
-    grid = _world_route_grid(world_path)
-    n, cell, walls = grid
-    steps = bfs_distance_map(target_cell, n, walls)
-    arr = np.full((n, n), np.nan)
-    for (c, r), d in steps.items():
-        arr[r, c] = d
-    return arr, cell
+def _has_route_grid(world_path):
+    """True if the world has grid metadata, i.e. routes can be computed for it."""
+    return read_grid_meta(Path(world_path).read_text(encoding="utf-8")) is not None
 
 
 def _fraction_gained(initial, current):
@@ -165,7 +149,7 @@ def trial_metrics(trial_csv_path, world_path=None):
     but a robot confined near its spawn never gets far from it.
     """
     try:
-        df = pd.read_csv(trial_csv_path, usecols=lambda c: c in _METRIC_COLUMNS)
+        df = pd.read_csv(trial_csv_path, usecols=lambda c: c in _METRIC_COLUMNS, low_memory=False)
     except (pd.errors.EmptyDataError, FileNotFoundError, ValueError):
         return None
     if df.empty:
@@ -197,16 +181,12 @@ def trial_metrics(trial_csv_path, world_path=None):
         "csv_collided": str(last["collided"]) == "True",
     }
 
-    if world_path is not None and _world_route_grid(str(world_path)) is not None:
-        n, cell, _walls = _world_route_grid(str(world_path))
-        target_cell = xy_to_cell(float(first["target_x"]), float(first["target_y"]), n, cell)
-        steps, cell = _route_steps_grid(str(world_path), target_cell)
-        cols = np.clip(np.rint(-df["robot_x"].to_numpy() / cell - 0.5), 0, n - 1).astype(int)
-        rows = np.clip(np.rint((df["robot_y"].to_numpy() + n * cell) / cell - 0.5), 0, n - 1).astype(int)
-        remaining = steps[rows, cols] * cell
-        start_col, start_row = xy_to_cell(sx, sy, n, cell)
-        start_col, start_row = min(max(start_col, 0), n - 1), min(max(start_row, 0), n - 1)
-        route_length = steps[start_row, start_col] * cell
+    if world_path is not None and _has_route_grid(str(world_path)):
+        # Routes come from the real wall shapes (route_geometry.py), so off-grid
+        # stubs, chamfers and pillars are respected.
+        target_xy = (float(first["target_x"]), float(first["target_y"]))
+        remaining = route_remaining_m(world_path, target_xy, df["robot_x"].to_numpy(), df["robot_y"].to_numpy())
+        route_length = float(route_remaining_m(world_path, target_xy, [sx], [sy])[0])
         if np.isfinite(route_length):
             metrics["route_length_m"] = float(route_length)
             metrics["route_remaining_final_m"] = float(remaining[-1])

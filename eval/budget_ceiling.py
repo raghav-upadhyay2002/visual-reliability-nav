@@ -17,6 +17,7 @@ logged, so a silent change to spawn.py can't quietly invalidate this.
 
 import argparse
 import math
+import re
 import random
 import statistics
 import sys
@@ -24,7 +25,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from maze_graph import bfs_shortest_steps, parse_walls, read_grid_meta  # noqa: E402
+from maze_graph import read_grid_meta  # noqa: E402
+from route_geometry import route_field, shortest_path_length_m  # noqa: E402
 
 # E-puck geometry and the controller's fixed wheel command (config.WHEEL_SPEED).
 WHEEL_RADIUS_M = 0.0205
@@ -75,20 +77,44 @@ def _right_hand_walk(walls, n, start, target, heading_rad):
     return moves, turns
 
 
+def fixed_spawn(text, seed):
+    """(start_cell, target_cell, heading_rad) for the named fixed seeds
+    (canonical, swapped, start1..start3) read from the world's customData,
+    or None for any other seed."""
+    fields = dict(kv.split("=", 1) for kv in re.search(r'customData "([^"]*)"', text).group(1).split(";") if "=" in kv)
+    nums = lambda key: [float(v) for v in fields[key].split(",")]  # noqa: E731
+    seed = str(seed)
+    if seed == "canonical":
+        return tuple(int(v) for v in nums("canon_start")), tuple(int(v) for v in nums("canon_target")), nums("canon_heading")[0]
+    if seed == "swapped":
+        return tuple(int(v) for v in nums("canon_target")), tuple(int(v) for v in nums("canon_start")), nums("swap_heading")[0]
+    if seed in fields and seed.startswith("start"):
+        c, r, h = nums(seed)
+        return (int(c), int(r)), tuple(int(v) for v in nums("canon_target")), h
+    return None
+
+
 def ideal_wall_follower(world_path, seed):
-    """Ideal right-hand wall follower's cost for one (world, seed)."""
+    """Ideal right-hand wall follower's cost for one (world, seed). The wall
+    graph and the shortest route both come from the real wall shapes, not the
+    grid wall names."""
     text = Path(world_path).read_text(encoding="utf-8")
     n, cell = read_grid_meta(text)
-    walls = parse_walls(text)
-    start, target, heading = spawn_draw(str(seed), n)
+    walls = route_field(str(world_path)).grid_walls()
+    spawn = fixed_spawn(text, seed)
+    start, target, heading = spawn if spawn is not None else spawn_draw(str(seed), n)
+
+    def xy(c, r):
+        return -(c + 0.5) * cell, -(n * cell) + cell * (r + 0.5)
+
     moves, turns = _right_hand_walk(walls, n, start, target, heading)
-    shortest = bfs_shortest_steps(start, target, n, walls)
+    shortest_m = shortest_path_length_m(world_path, xy(*start), xy(*target))
     return {
         "start_cell": start, "target_cell": target, "cell_m": cell,
-        "shortest_m": shortest * cell,
+        "shortest_m": shortest_m,
         "wallfollow_cells": moves, "wallfollow_m": moves * cell, "turns": turns,
         "ideal_time_s": moves * cell / FORWARD_M_S + turns * TURN_90_S,
-        "shortest_time_s": shortest * cell / FORWARD_M_S,
+        "shortest_time_s": shortest_m / FORWARD_M_S,
     }
 
 
@@ -97,7 +123,8 @@ def verify_against_log(world_path, seed, first_log_row):
     (first_log_row: dict with start_x/start_y/target_x/target_y)."""
     text = Path(world_path).read_text(encoding="utf-8")
     n, cell = read_grid_meta(text)
-    start, target, _ = spawn_draw(str(seed), n)
+    spawn = fixed_spawn(text, seed)
+    start, target, _ = spawn if spawn is not None else spawn_draw(str(seed), n)
 
     def xy(c, r):
         return -(c + 0.5) * cell, -(n * cell) + cell * (r + 0.5)
@@ -112,14 +139,20 @@ def verify_against_log(world_path, seed, first_log_row):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--caps", nargs="+", type=float, default=[240, 400, 600, 900])
-    parser.add_argument("--seeds", nargs="+", default=["0", "1"])
+    parser.add_argument("--seeds", nargs="+", default=["canonical", "swapped", "start1", "start2", "start3"])
     args = parser.parse_args()
 
     print(f"forward {FORWARD_M_S:.4f} m/s, 90-degree pivot {TURN_90_S:.2f} s (one wheel stopped)\n")
     rows = []
     for world in sorted((REPO_ROOT / "training_worlds").glob("*.wbt")):
+        text = world.read_text(encoding="utf-8")
         for seed in args.seeds:
-            rows.append((world.stem, seed, ideal_wall_follower(world, seed)))
+            if seed.startswith("start") and fixed_spawn(text, seed) is None:
+                continue  # this world has fewer than three extra starts
+            try:
+                rows.append((world.stem, seed, ideal_wall_follower(world, seed)))
+            except RuntimeError as exc:
+                print(f"# {world.stem} seed {seed}: {exc}")
     print("| maze | seed | shortest route (m) | ideal wall-follower (m) | turns | ideal time (s) |")
     print("|---|---|---|---|---|---|")
     for stem, seed, r in rows:

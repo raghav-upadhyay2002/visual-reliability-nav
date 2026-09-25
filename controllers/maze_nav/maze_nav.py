@@ -14,14 +14,15 @@ from controller import Supervisor
 import cv2
 
 from config import (
-    TARGET_RADIUS, COLLISION_THRESHOLD, RIGHT_CAMERA_SPLIT_RATIO,
+    TARGET_RADIUS, COLLISION_THRESHOLD, COLLISION_CLEARANCE_M, RIGHT_CAMERA_SPLIT_RATIO,
+    WALL_AHEAD_CELL_FRACTION,
     IMAGE_SAMPLE_INTERVAL_S, IMAGE_SAVE_SIZE,
 )
 from camera_utils import get_camera_bgr, frame_quality_metrics
 from vision import detect_target, detect_walls_status_right, WallDetector
 from vision_color import ColorWallDetector, detect_walls_status_right_color
 from vision_color_relative import RelativeColorWallDetector, detect_walls_status_right_relative
-from navigation import decide_velocities
+from navigation import decide_velocities, new_nav_state
 from reobserve import ReobserveGuard
 from trial_logger import TrialLogger
 from spawn import randomize_spawn
@@ -102,7 +103,8 @@ def main():
             return WallDetector()
         if detector_variant == 'relative':
             return RelativeColorWallDetector(world_meta['wall_color'])
-        return ColorWallDetector(world_meta['wall_color'])
+        ahead_distance_m = WALL_AHEAD_CELL_FRACTION * world_meta['cell_size'] if 'cell_size' in world_meta else None
+        return ColorWallDetector(world_meta['wall_color'], ahead_distance_m=ahead_distance_m)
 
     wall_detector = make_wall_detector()
     right_wall_hue = wall_detector.wall_hue if use_color_detection else None
@@ -127,6 +129,7 @@ def main():
     wall_boxes = collect_wall_boxes(robot)
     has_grid_meta = 'grid_size' in world_meta and 'cell_size' in world_meta
 
+    nav_state = new_nav_state()
     path_length_m = 0.0
     prev_xy = start_xy
     next_image_time = 0.0
@@ -145,11 +148,17 @@ def main():
 
         dist_to_target = math.dist(robot_xy, target_pos[:2])
         ps_values = [s.getValue() for s in ps_sensors]
-        collided = any(v > COLLISION_THRESHOLD for v in ps_values)
         dist_to_nearest_wall_m = (
             nearest_wall_distance_m(robot_xy, wall_boxes, world_meta['grid_size'], world_meta['cell_size'])
             if has_grid_meta else ''
         )
+        # Collision = ground-truth wall clearance, not the infrared sensors
+        # (those stay in the log, but decorative props and wall color moved
+        # them). Worlds without grid metadata fall back to the sensors.
+        if has_grid_meta:
+            collided = dist_to_nearest_wall_m < COLLISION_CLEARANCE_M
+        else:
+            collided = any(v > COLLISION_THRESHOLD for v in ps_values)
 
         path_length_m += math.dist(prev_xy, robot_xy)
         prev_xy = robot_xy
@@ -188,7 +197,7 @@ def main():
         target_visible, target_direction, target_pixel_count, mask = detect_target(img_bgr_front)
 
         left_velocity, right_velocity = decide_velocities(
-            wall_status, wall_status_right, target_visible, target_direction
+            wall_status, wall_status_right, target_visible, target_direction, nav_state
         )
         if reobserve_guard is not None:
             left_velocity, right_velocity, reobserve_active = reobserve_guard.step(
@@ -282,6 +291,8 @@ def main():
             round(frame_brightness_std_clean, 2), round(frame_saturation_mean_clean, 2),
             round(decision_latency_ms, 4),
             reobserve_active,
+            r(wall_status_right.get('contact_row_right', ''), 4), r(wall_status_right.get('coverage_right', ''), 3),
+            r(wall_status.get('contact_row', ''), 4),
         ])
 
         cv2.imshow("Edges", wall_status['edges'])

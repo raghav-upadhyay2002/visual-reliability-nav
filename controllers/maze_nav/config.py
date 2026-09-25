@@ -7,7 +7,31 @@ BLUR_SIZE = 9
 
 # Trial termination (eval-only, never fed into navigation)
 TARGET_RADIUS = 0.1
-COLLISION_THRESHOLD = 250
+COLLISION_THRESHOLD = 250  # infrared value; logged only when a world has grid metadata (see COLLISION_CLEARANCE_M)
+# Ground-truth wall clearance (m, robot centre to wall surface) below which a trial
+# ends as collided. The e-puck radius is ~0.037 m, so this fires about at contact.
+COLLISION_CLEARANCE_M = 0.04
+
+# Front-camera geometry as set in every maze world (E-puck proto: camera at
+# 0.03 m forward / 0.028 m above the robot origin, origin resting at 0.0248 m;
+# world fields camera_fieldOfView 1.4 and camera_rotation 0 1 0 0.3). Used to turn
+# "where the wall meets the floor in the image" into a distance.
+CAMERA_HEIGHT_M = 0.028
+CAMERA_FORWARD_M = 0.03
+CAMERA_PITCH_RAD = 0.3
+CAMERA_HFOV_RAD = 1.4
+# "Wall ahead" fires when the wall/floor boundary in the centre strip is as low in
+# the image as a wall this far ahead (fraction of the maze's cell size, robot
+# centre to wall surface), instead of waiting for the wall to fill 45% of the strip.
+WALL_AHEAD_CELL_FRACTION = 0.5
+WALL_AHEAD_MIN_COLUMN_COVERAGE = 0.6  # share of centre-strip columns that must show wall
+
+# Recovery when boxed in (wall ahead, left and right)
+BACKUP_FRAMES = 12
+BACKUP_COOLDOWN_FRAMES = 40
+BACKUP_SPEED_FRACTION = 0.6
+TARGET_TURN_HOLD_FRAMES = 4  # min frames a target-seeking turn keeps its direction
+TURN_IN_PLACE_FRACTION = 0.5  # in-place turn wheel speed, as a fraction of WHEEL_SPEED
 
 # Front-camera wall detection (edge-density based)
 WALL_DENSITY_EPSILON = 0.005

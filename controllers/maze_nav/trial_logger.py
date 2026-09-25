@@ -47,6 +47,8 @@ LOG_HEADER = [
     'frame_saturation_mean_clean',
     'decision_latency_ms',
     'reobserve_active',  # stop-and-reobserve guard overrode this step's wheel command (MAZE_NAV_REOBSERVE=1 only)
+    'right_contact_row', 'right_coverage',  # same idea on the right camera (fraction of image height; '' if no wall)
+    'wall_contact_row',  # where the wall meets the floor in the front centre strip (fraction of image height; '' if no wall)
 ]
 
 
