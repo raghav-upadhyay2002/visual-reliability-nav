@@ -84,9 +84,14 @@ def resolve_worlds(args):
     return result
 
 
+DEFAULT_SEEDS = ("canonical", "swapped", "start1", "start2", "start3")
+
+
 def resolve_seeds(args):
     if args.seeds:
         return list(args.seeds)
+    if args.num_seeds is None:
+        return list(DEFAULT_SEEDS)
     seeds = []
     for i in range(args.num_seeds):
         seeds.append(str(args.seed_start + i))
@@ -130,7 +135,8 @@ def parse_args():
     parser.add_argument("--corruptions", nargs="+", default=None,
                          help=f"default: all of {corruption.CORRUPTION_TYPES}")
     parser.add_argument("--severities", nargs="+", type=int, default=[1, 2, 3, 4, 5])
-    parser.add_argument("--num-seeds", type=int, default=3)
+    parser.add_argument("--num-seeds", type=int, default=None,
+                         help="use N random numeric seeds instead of the fixed named starts")
     parser.add_argument("--seed-start", type=int, default=0)
     parser.add_argument("--seeds", nargs="+", default=None,
                          help="explicit seed list; overrides --num-seeds/--seed-start")
@@ -181,6 +187,16 @@ def main():
     seeds = resolve_seeds(args)
 
     trials = generate_trials(worlds, corruptions, args.severities, seeds, REPO_ROOT)
+
+    def _supported(trial):
+        if not str(trial.seed).startswith("start"):
+            return True
+        return f"{trial.seed}=" in Path(trial.world_path).read_text(encoding="utf-8")
+    skipped = [t for t in trials if not _supported(t)]
+    if skipped:
+        print(f"Skipping {len(skipped)} trial(s) whose world has no fixed start '{skipped[0].seed}' "
+              f"(e.g. {skipped[0].world_stem}).")
+        trials = [t for t in trials if _supported(t)]
 
     if args.shuffle is not None:
         random.Random(args.shuffle).shuffle(trials)

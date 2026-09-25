@@ -401,8 +401,8 @@ HAND_SPECS = {
         # WALL_MATERIALS comment) -- this is just an approximate brick-red
         # for ColorWallDetector's hue-matching customData, not the literal
         # rendered color (that's whatever RedBricks' own texture looks like).
-        wall_material="red_bricks",
-        wall_color=(0.60, 0.30, 0.23),
+        wall_material="porcelain_chevron_tiles",
+        wall_color=(0.8, 0.2, 0.8),
         floor_material="cement_tiles",
         floor_color=(0.85, 0.85, 0.82),
         background="empty_office",
@@ -438,10 +438,10 @@ HAND_SPECS = {
         # corridor shape. roughness/metalness are fixed inside
         # appearance_snippet()'s 'flat' branch (roughness 1, metalness 0),
         # matching the "moderate roughness, not glossy" ask.
-        wall_color=(0.15, 0.60, 0.30),  # green
+        wall_color=(0.2, 0.41, 0.8),  # green
         floor_material="flat",
         floor_color=(0.55, 0.55, 0.58),  # neutral grey
-        background="dusk",  # warmer-toned skybox preset than maze1's empty_office
+        background="entrance_hall",  # warmer-toned skybox preset than maze1's empty_office
         luminosity=0.6,
         shadows=False,
         # Warm tint, raised well above the corridor (z=1.4, vs. the old
@@ -454,7 +454,7 @@ HAND_SPECS = {
         # room, and the constant attenuation term further flattens the
         # near-vs-far contrast, at the cost of needing higher intensity to
         # stay visible -- net effect should read as diffuse, not a hot spot.
-        point_light=(2, 2, 1.0, 3.0, (1.0, 0.82, 0.65), 1.4, (1, 0, 0.6)),
+        point_light=(2, 2, 1.0, 3.0, (1.0, 0.93, 0.85), 1.4, (1, 0, 0.6)),
         directional_tint=None,
         clutter=0,
         ball_radius=0.05,
@@ -482,8 +482,8 @@ HAND_SPECS = {
             ((0, 3), (0, -1), (1, 0), 0.35),
             ((2, 3), (1, 0), (0, -1), 0.35),
         ],
-        wall_material="painted_wood",
-        wall_color=(0.55, 0.38, 0.24),  # warm wood-panel tone
+        wall_material="porcelain_chevron_tiles",
+        wall_color=(0.45, 0.2, 0.8),  # warm wood-panel tone
         floor_material="carpet_wooly",
         floor_color=(0.30, 0.42, 0.70),  # slate blue (was red)  # deep red-toned carpet, distinct from
         # maze1's tile (near-white) and maze2's wood floor (warm tan)
@@ -516,7 +516,7 @@ HAND_SPECS = {
         # but that's a narrow gap -- nudged apart (0.5 / 0.68) so the
         # wall/floor boundary stays visually distinguishable to the camera,
         # per the spec's own explicit "double-check, adjust if needed" note.
-        wall_color=(0.35, 0.30, 0.75),  # blue-violet
+        wall_color=(0.2, 0.64, 0.8),  # blue-violet
         floor_material="flat",  # plain PBRAppearance, no texture
         floor_color=(0.68, 0.68, 0.68),
         background="empty_office",  # same neutral preset as maze1
@@ -545,7 +545,7 @@ HAND_SPECS = {
         # maze3's thing only); the zigzag itself comes purely from the path
         # shape (alternating turn handedness), not from wall treatment.
         wall_material="flat",
-        wall_color=(0.2, 0.35, 0.65),  # painted blue
+        wall_color=(0.57, 0.2, 0.8),  # painted blue
         # Checkered floor: no Webots PROTO fits (ChequeredParquetry has no
         # colorOverride and is a wood-toned pattern, thematically too close
         # to maze2's wood floor anyway) -- generated an actual black/white
@@ -562,7 +562,7 @@ HAND_SPECS = {
         # comfortably under the 0.3m cell width instead of one giant square
         # per cell).
         background="empty_office",  # neutral preset, neutral white tint
-        luminosity=0.45,  # dim -- well below maze1's 1.15
+        luminosity=0.8,  # dim -- well below maze1's 1.15
         shadows=False,
         # No point light at all -- centered-overhead + dim is exactly what
         # the skybox's own TexturedBackgroundLight already gives for free
@@ -595,7 +595,7 @@ HAND_SPECS = {
         # drives ColorWallDetector's hue-matching the same way as every
         # other maze.
         wall_material="porcelain_chevron_tiles",
-        wall_color=(0.82, 0.78, 0.68),  # warm cream/grout tone
+        wall_color=(0.68, 0.2, 0.8),  # warm cream/grout tone
         # CementTiles again (same PROTO as maze1) per the spec's "either is
         # fine" note, but a distinctly different colorOverride (cool
         # blue-grey vs. maze1's near-white 0.85/0.85/0.82) so maze1 and
@@ -639,8 +639,8 @@ HAND_SPECS = {
         # RedBricks again (same PROTO as maze1) -- has no colorOverride, so
         # wall_color is just approximate-hue metadata for
         # ColorWallDetector, same reasoning as maze1's entry.
-        wall_material="red_bricks",
-        wall_color=(0.60, 0.30, 0.23),
+        wall_material="rough_concrete",
+        wall_color=(0.22, 0.2, 0.8),
         # Parquetry again (same PROTO as maze2) but a darker, more reddish
         # walnut colorOverride instead of maze2's warm tan (0.9, 0.75, 0.55)
         # -- enough visual separation that maze2 and maze7 don't read as the
@@ -681,20 +681,20 @@ HAND_SPECS = {
         # colorOverride so wall_color still drives ColorWallDetector's
         # hue-matching the same way.
         wall_material="flat",  # flat paint: wood grain tripped the target detector
-        wall_color=(0.15, 0.55, 0.75),  # cyan-blue
+        wall_color=(0.2, 0.8, 0.61),  # cyan-blue
         # Plain flat grey again (same PROTO-less PBRAppearance/tint as
         # maze4's floor) -- fine to reuse since maze4's walls are concrete
         # (different material/texture), so this wall/floor pairing doesn't
         # duplicate maze4 overall.
         floor_material="flat",
         floor_color=(0.68, 0.68, 0.68),
-        background="dusk",  # same warm preset as maze2
+        background="noon_cloudy_countryside",  # same warm preset as maze2
         luminosity=0.6,  # same as maze2, within the spec's 0.5-0.7 range
         shadows=False,
         # Same warm-tinted, anti-hotspot point light combo as maze2 (raised
         # z + constant attenuation term), just recentered near this maze's
         # own junction cell instead of maze2's grid center.
-        point_light=(1, 3, 1.0, 3.0, (1.0, 0.82, 0.65), 1.4, (1, 0, 0.6)),
+        point_light=(1, 3, 1.0, 3.0, (1.0, 0.93, 0.85), 1.4, (1, 0, 0.6)),
         directional_tint=None,
         clutter=0,
         ball_radius=0.05,
@@ -719,14 +719,14 @@ HAND_SPECS = {
         # Plain flat off-white (same PROTO-less PBRAppearance/tint as
         # maze2's walls).
         wall_material="flat",
-        wall_color=(0.55, 0.75, 0.15),  # yellow-green
+        wall_color=(0.6, 0.8, 0.2),  # yellow-green
         # CarpetFibers again (same PROTO as maze3) but a cool blue-grey
         # colorOverride instead of maze3's deep red (0.6, 0.2, 0.2), so the
         # two carpets don't read as identical despite sharing a PROTO.
         floor_material="carpet_wooly",
         floor_color=(0.3, 0.35, 0.45),
-        background="factory",  # a preset not yet used by any prior maze
-        luminosity=0.5,  # moderate ambient, so the two point lights' own
+        background="empty_office",  # a preset not yet used by any prior maze
+        luminosity=0.8,  # moderate ambient, so the two point lights' own
         # intensity contrast is what actually reads as "uneven," not just
         # the skybox.
         shadows=False,
@@ -767,7 +767,7 @@ HAND_SPECS = {
         # RoughConcrete again (maze4's PROTO), but a darker, cooler grey
         # colorOverride than maze4's (0.5, 0.5, 0.5).
         wall_material="rough_concrete",
-        wall_color=(0.65, 0.25, 0.60),  # magenta
+        wall_color=(0.2, 0.76, 0.8),  # magenta
         # Checker floor via a maroon/cream image (not maze5's black/white),
         # so concrete + checker here doesn't double up with maze5's blue
         # walls + black/white checker. floor_color stays white: the image's
@@ -797,11 +797,11 @@ HAND_SPECS = {
         target_mode="handspec_side_branch",
         fix_target=True,
         wall_material="flat",
-        wall_color=(0.18, 0.33, 0.68),  # painted blue, slightly brighter than maze5's
+        wall_color=(0.2, 0.8, 0.26),  # painted blue, slightly brighter than maze5's
         floor_material="cement_tiles",
-        floor_color=(0.78, 0.58, 0.42),  # warm terracotta -- distinct from maze1 (near-white) and maze6 (blue-grey)
+        floor_color=(0.58, 0.62, 0.7),  # warm terracotta -- distinct from maze1 (near-white) and maze6 (blue-grey)
         background="entrance_hall",  # not used by any prior maze
-        luminosity=0.45,  # dim, same as maze5
+        luminosity=0.8,  # dim, same as maze5
         shadows=False,
         point_light=None,  # skybox-only, centered/diffuse, same as maze5
         directional_tint=None,
@@ -823,7 +823,7 @@ HAND_SPECS = {
         target_mode="handspec_farthest",
         fix_target=True,
         wall_material="porcelain_chevron_tiles",
-        wall_color=(0.35, 0.65, 0.25),  # lime green
+        wall_color=(0.25, 0.8, 0.2),  # lime green
         floor_material="cement_tiles",
         floor_color=(0.45, 0.55, 0.72),  # slate blue
         background="noon_park_empty",
@@ -846,8 +846,8 @@ HAND_SPECS = {
         fix_target=True,
         # RedBricks has no colorOverride (fixed texture), so a distinct tint
         # is impossible; wall_color is only hue-matching metadata.
-        wall_material="red_bricks",
-        wall_color=(0.55, 0.28, 0.22),
+        wall_material="rough_concrete",
+        wall_color=(0.2, 0.8, 0.49),
         floor_material="flat",
         floor_color=(0.42, 0.43, 0.45),  # darker than maze4/8's 0.68 grey
         background="noon_building_overcast",  # not used by any prior maze
@@ -872,11 +872,11 @@ HAND_SPECS = {
         target=(4, 1),  # main path terminus
         target_mode="handspec_terminus",
         fix_target=True,
-        wall_material="painted_wood",
-        wall_color=(0.55, 0.38, 0.24),
+        wall_material="rough_concrete",
+        wall_color=(0.2, 0.8, 0.38),
         floor_material="carpet_wooly",
         floor_color=(0.35, 0.45, 0.28),  # olive; maze3 red, maze9 blue-grey
-        background="music_hall",  # not used by any prior maze
+        background="noon_park_empty",  # not used by any prior maze
         luminosity=1.0,
         shadows=False,
         # Maze 6's angled-right light (column 0 = +x side).
@@ -900,14 +900,14 @@ HAND_SPECS = {
         target_mode="handspec_farthest",
         fix_target=True,
         wall_material="flat",
-        wall_color=(0.10, 0.60, 0.45),  # teal-green
+        wall_color=(0.2, 0.29, 0.8),  # teal-green
         floor_material="checker_image",
         floor_color=(1, 1, 1),
         floor_texture=("textures/checker_grey.png", 3.0),  # ~0.117m squares
-        background="dusk",
+        background="noon_cloudy_countryside",
         luminosity=0.6,
         shadows=False,
-        point_light=(3, 3, 1.0, 3.0, (1.0, 0.82, 0.65), 1.4, (1, 0, 0.6)),
+        point_light=(3, 3, 1.0, 3.0, (1.0, 0.93, 0.85), 1.4, (1, 0, 0.6)),
         directional_tint=None,
         clutter=0,
         ball_radius=0.03,
@@ -923,11 +923,11 @@ HAND_SPECS = {
         target_mode="handspec_ring_far_side",
         fix_target=True,
         wall_material="rough_concrete",
-        wall_color=(0.50, 0.30, 0.70),  # violet
+        wall_color=(0.34, 0.2, 0.8),  # violet
         floor_material="cement_tiles",
         floor_color=(0.52, 0.62, 0.50),  # sage, vs maze1 near-white / maze6 blue-grey / maze11 terracotta
         background="mountains",  # not used by any prior maze
-        luminosity=0.5,
+        luminosity=0.8,
         shadows=False,
         # Maze9-style uneven pair. Neither light is near the ball (2,2):
         # bright over the entrance (0,4), dim over (1,1); the ball's cell
@@ -952,9 +952,9 @@ HAND_SPECS = {
         target_mode="handspec_terminus",
         fix_target=True,
         wall_material="flat",
-        wall_color=(0.35, 0.60, 0.85),  # sky blue, vs maze5 (0.2,0.35,0.65) / maze11 (0.18,0.33,0.68)
-        floor_material="parquetry",
-        floor_color=(0.70, 0.72, 0.66),  # pale ash, vs maze2 tan / maze7 walnut / maze12 cherry
+        wall_color=(0.37, 0.8, 0.2),  # sky blue, vs maze5 (0.2,0.35,0.65) / maze11 (0.18,0.33,0.68)
+        floor_material="cement_tiles",
+        floor_color=(0.58, 0.62, 0.7),  # pale ash, vs maze2 tan / maze7 walnut / maze12 cherry
         background="empty_office",
         luminosity=1.3,
         shadows=False,
@@ -977,11 +977,11 @@ HAND_SPECS = {
         target_mode="handspec_side_branch",
         fix_target=True,
         wall_material="porcelain_chevron_tiles",
-        wall_color=(0.05, 0.50, 0.55),  # saturated teal (pale rose was only partly detected)
+        wall_color=(0.2, 0.53, 0.8),  # saturated teal (pale rose was only partly detected)
         floor_material="flat",
         floor_color=(0.84, 0.84, 0.86),  # light grey, vs maze4/8 0.68 / maze13 0.42
         background="empty_office",
-        luminosity=0.45,  # dim, skybox-only, same as maze5/11
+        luminosity=0.8,  # dim, skybox-only, same as maze5/11
         shadows=False,
         point_light=None,
         directional_tint=None,
@@ -1002,8 +1002,8 @@ HAND_SPECS = {
         fix_target=True,
         # RedBricks has no colorOverride, so a tint distinct from mazes 1/7/13
         # isn't possible; wall_color is only hue-matching metadata.
-        wall_material="rough_concrete",
-        wall_color=(0.20, 0.60, 0.30),  # green
+        wall_material="flat",
+        wall_color=(0.48, 0.8, 0.2),  # green
         floor_material="carpet_wooly",
         floor_color=(0.55, 0.40, 0.60),  # plum; maze3 red, maze9 blue-grey, maze14 olive
         background="noon_park_empty",
@@ -1029,10 +1029,10 @@ HAND_SPECS = {
         target=(2, 6),  # room's far corner
         target_mode="handspec_room_far_corner",
         fix_target=True,
-        wall_material="painted_wood",
+        wall_material="porcelain_chevron_tiles",
         # Medium oak, yellower than the walnut (0.55, 0.38, 0.24) used on
         # mazes 3/8/14 and every wood floor so far.
-        wall_color=(0.72, 0.56, 0.32),
+        wall_color=(0.2, 0.8, 0.73),
         floor_material="checker_image",
         floor_color=(1, 1, 1),
         floor_texture=("textures/checker.png", 2.0),  # 16x16 squares, ~0.22m
@@ -1112,6 +1112,25 @@ def _build_one(name, spec):
     spawn_pair = (start, target, round(_first_step_heading(start, target), 5),
                   round(_first_step_heading(target, start), 5))
 
+    # Extra fixed starts (seeds start1..start3): the ball stays at `target`;
+    # robot cells are picked by farthest-point sampling (BFS distance) from
+    # {start, target}, at least 2 steps from the ball where possible, and
+    # face the first step of the shortest route to the ball.
+    blocked = {(pc, pr) for pc, pr, _ in spec.get("pillars", ())}
+    cands = [c for c in path_cells if c not in blocked and c not in (start, target)]
+    def _bfs_dist(a):
+        return topo._bfs_parents(n, walls, a)[0]
+    dist_to_target = _bfs_dist(target)
+    far = [c for c in cands if dist_to_target.get(c, 0) >= 2] or cands
+    chosen, anchors = [], [start, target]
+    anchor_dists = [_bfs_dist(a) for a in anchors]
+    while far and len(chosen) < 3:
+        best = max(far, key=lambda c: (min(d.get(c, 0) for d in anchor_dists), -far.index(c)))
+        chosen.append(best)
+        far.remove(best)
+        anchor_dists.append(_bfs_dist(best))
+    extra_starts = [(c, r, round(_first_step_heading((c, r), target), 5)) for c, r in chosen]
+
     is_train = name.startswith("train_")
     out_dir = TRAIN_DIR if is_train else TEST_DIR
     # "point_lights": a list of light tuples for genuinely uneven lighting
@@ -1139,7 +1158,7 @@ def _build_one(name, spec):
         target_mode=spec.get("target_mode"),
         point_lights=point_lights, directional_tint=spec.get("directional_tint"),
         ball_radius=spec.get("ball_radius"), valid_cells=[c for c in path_cells if c not in {(pc, pr) for pc, pr, _ in spec.get("pillars", ())}], chamfers=chamfers,
-        floor_texture=spec.get("floor_texture"), decoys=spec.get("decoys", ()), pillars=spec.get("pillars", ()), spawn_pair=spawn_pair,
+        floor_texture=spec.get("floor_texture"), decoys=spec.get("decoys", ()), pillars=spec.get("pillars", ()), spawn_pair=spawn_pair, extra_starts=extra_starts,
     )
     svg_text = gmw.svg_dialect(n, walls)
     out_path = out_dir / name

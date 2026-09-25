@@ -5,7 +5,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/RedBricks.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/RoughConcrete.proto"
 WorldInfo {
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
@@ -35,7 +35,8 @@ Solid {
             translation -1.225 -1.225 0
             rotation 1 0 0 0
             floorSize 2.45 2.45
-            wallAppearance RedBricks {
+            wallAppearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
             floorAppearance PBRAppearance {
                 baseColor 0.42 0.43 0.45
@@ -49,7 +50,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_1_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -58,7 +60,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_3_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -67,7 +70,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_5_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -76,7 +80,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_6_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -85,7 +90,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_1_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -94,7 +100,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_4_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -103,7 +110,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_1_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -112,7 +120,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_2_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -121,7 +130,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_0_e"
 			size 0.05 0.35 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -130,7 +140,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_0_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -139,7 +150,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_1_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -148,7 +160,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_2_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -157,7 +170,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_3_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -166,7 +180,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_4_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -175,7 +190,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_1_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -184,7 +200,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_2_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -193,7 +210,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_3_0_s"
 			size 0.35 0.05 0.3
-			appearance RedBricks {
+			appearance RoughConcrete {
+                colorOverride 0.2 0.8 0.49
             }
 		}
 
@@ -212,7 +230,7 @@ E-puck {
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=7;cell_size=0.35;wall_color=0.55,0.28,0.22;floor_color=0.42,0.43,0.45;target_cell=1,0;target_mode=handspec_mid_path;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:0|1:2|1:4|2:0|2:1|2:2|3:0;canon_start=0,6;canon_target=1,0;canon_heading=4.71239;swap_heading=0.0"
+  customData "grid_size=7;cell_size=0.35;wall_color=0.2,0.8,0.49;floor_color=0.42,0.43,0.45;target_cell=1,0;target_mode=handspec_mid_path;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:0|1:2|1:4|2:0|2:1|2:2|3:0;canon_start=0,6;canon_target=1,0;canon_heading=4.71239;swap_heading=0.0;start1=2,2,0.0;start2=0,3,4.71239;start3=0,1,4.71239"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each

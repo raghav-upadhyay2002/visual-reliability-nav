@@ -542,7 +542,7 @@ def render_clutter(n, walls, exclude, cell, num_clutter, seed, wall_color):
 
 
 def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target_mode=None,
-                       wall_height=None, valid_cells=None, spawn_pair=None):
+                       wall_height=None, valid_cells=None, spawn_pair=None, extra_starts=()):
     """Build the E-puck's customData "key=value;..." string. Extra keys are
     additive -- world_meta.py's parser stores whatever's present, so old
     consumers ignore new keys and new consumers (spawn.py's fixed-target /
@@ -577,6 +577,8 @@ def build_custom_data(n, cell, wall_color, floor_color, target_cell=None, target
         (sc, sr), (tc, tr), h_canon, h_swap = spawn_pair
         parts += [f"canon_start={sc},{sr}", f"canon_target={tc},{tr}",
                   f"canon_heading={h_canon}", f"swap_heading={h_swap}"]
+    for i, (c, r, h) in enumerate(extra_starts, start=1):
+        parts.append(f"start{i}={c},{r},{h}")
     return ";".join(parts)
 
 
@@ -586,7 +588,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
                 background='mountains', luminosity=1.0, cast_shadows=False,
                 num_clutter=0, clutter_seed=None, wall_height=WALL_HEIGHT,
                 target_mode=None, fix_target=False, point_lights=(), directional_tint=None,
-                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None, decoys=(), pillars=(), spawn_pair=None):
+                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None, decoys=(), pillars=(), spawn_pair=None, extra_starts=()):
     """`fix_target`: also bake `target_cell`/`target_mode` into customData so
     controllers/maze_nav/spawn.py holds the target fixed and only randomizes
     the start cell at eval time, instead of randomizing both every trial.
@@ -719,7 +721,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
         target_cell=target if fix_target else None,
         target_mode=target_mode if fix_target else None,
         wall_height=wall_height,
-        valid_cells=valid_cells, spawn_pair=spawn_pair,
+        valid_cells=valid_cells, spawn_pair=spawn_pair, extra_starts=extra_starts,
     )
     ball_radius_field = f"\n  radius {ball_radius}" if ball_radius is not None else ""
     out.append(FOOTER_TMPL.format(ex=ex, ey=ey, erot=start_rotation, controller=controller,

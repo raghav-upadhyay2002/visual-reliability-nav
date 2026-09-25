@@ -5,7 +5,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/PaintedWood.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/PorcelainChevronTiles.proto"
 WorldInfo {
 info [
     "Simple e-puck simulation that can be controlled with ROS2."
@@ -35,8 +35,8 @@ Solid {
             translation -1.75 -1.75 0
             rotation 1 0 0 0
             floorSize 3.5 3.5
-            wallAppearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+            wallAppearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
             floorAppearance PBRAppearance {
                 baseColor 1 1 1
@@ -56,8 +56,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_0_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -66,8 +66,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_1_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -76,8 +76,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_2_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -86,8 +86,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_0_3_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -96,8 +96,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_4_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -106,8 +106,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_5_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -116,8 +116,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_6_e"
 			size 0.05 0.5 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -126,8 +126,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_1_3_s"
 			size 0.5 0.05 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -136,8 +136,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_2_3_s"
 			size 0.5 0.05 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -146,8 +146,8 @@ Solid {
 			rotation 1 0 0 0
 			name "wall_pillar_0_x"
 			size 0.18 0.18 0.3
-			appearance PaintedWood {
-                colorOverride 0.72 0.56 0.32
+			appearance PorcelainChevronTiles {
+                colorOverride 0.2 0.8 0.73
             }
 		}
 
@@ -166,7 +166,7 @@ E-puck {
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=7;cell_size=0.5;wall_color=0.72,0.56,0.32;floor_color=1,1,1;target_cell=2,6;target_mode=handspec_room_far_corner;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:4|1:6|2:4|2:5|2:6;canon_start=0,0;canon_target=2,6;canon_heading=1.5708;swap_heading=0.0"
+  customData "grid_size=7;cell_size=0.5;wall_color=0.2,0.8,0.73;floor_color=1,1,1;target_cell=2,6;target_mode=handspec_room_far_corner;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:4|1:6|2:4|2:5|2:6;canon_start=0,0;canon_target=2,6;canon_heading=1.5708;swap_heading=0.0;start1=0,4,3.14159;start2=0,2,1.5708;start3=0,6,3.14159"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each

@@ -65,6 +65,20 @@ def randomize_spawn(self_node, target_node, seed=None):
         target_node.getField('translation').setSFVec3f([target_xy[0], target_xy[1], BALL_RESTING_Z])
         return start_xy, target_xy
 
+    # start1..start3: extra fixed robot cells (ball stays at canon_target),
+    # each with a baked heading along the corridor.
+    if mode is not None and mode.startswith('start') and mode in meta and 'canon_target' in meta:
+        sc, sr, heading = meta[mode]
+        robot_cell = (int(sc), int(sr))
+        ball_cell = tuple(int(v) for v in meta['canon_target'])
+        start_xy = (_cell_x(robot_cell[0], cell), _cell_y(grid_size, robot_cell[1], cell))
+        target_xy = (_cell_x(ball_cell[0], cell), _cell_y(grid_size, ball_cell[1], cell))
+        self_node.getField('translation').setSFVec3f([start_xy[0], start_xy[1], EPUCK_RESTING_Z])
+        self_node.getField('rotation').setSFRotation([0, 0, 1, heading])
+        self_node.resetPhysics()
+        target_node.getField('translation').setSFVec3f([target_xy[0], target_xy[1], BALL_RESTING_Z])
+        return start_xy, target_xy
+
     rng = random.Random(seed)
     min_separation = grid_size * SPAWN_MIN_SEPARATION_FRACTION
 
