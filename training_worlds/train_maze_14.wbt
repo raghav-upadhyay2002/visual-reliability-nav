@@ -195,24 +195,6 @@ Solid {
             }
 		}
 
-		Solid {
-			translation -1.75 -1.75 0.055
-			rotation 0 0 1 0.0
-			name "clutter_box_decoy_0"
-			children [
-				Shape {
-					appearance PBRAppearance {
-						baseColor 0.95 0.8 0.1
-						roughness 1
-						metalness 0
-					}
-					geometry Box {
-						size 0.11 0.11 0.11
-					}
-				}
-			]
-		}
-
 		PointLight {
 			attenuation 1 0 0.7
 			intensity 2.0

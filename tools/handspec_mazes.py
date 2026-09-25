@@ -603,7 +603,7 @@ HAND_SPECS = {
         # PROTO.
         floor_material="cement_tiles",
         floor_color=(0.55, 0.58, 0.62),
-        background="stadium",  # a preset not yet used by any prior maze
+        background="noon_building_overcast",  # no red seats/crowd (stadium tripped the target detector)
         luminosity=1.0,  # neutral-to-bright, per spec -- direction is the
         # distinguishing feature here, not brightness/color temperature.
         shadows=False,
@@ -884,7 +884,6 @@ HAND_SPECS = {
         directional_tint=None,
         clutter=0,
         # Non-red, non-spherical decoy in the dead end beside the ball's cell.
-        decoys=[(3, 1, "box", (0.95, 0.8, 0.1))],
         ball_radius=0.05,
     ),
     # Held out -- occupies testing_worlds' test_maze_03 slot.
@@ -978,7 +977,7 @@ HAND_SPECS = {
         target_mode="handspec_side_branch",
         fix_target=True,
         wall_material="porcelain_chevron_tiles",
-        wall_color=(0.85, 0.74, 0.74),  # soft rose, vs maze6 cream / maze12 sage
+        wall_color=(0.05, 0.50, 0.55),  # saturated teal (pale rose was only partly detected)
         floor_material="flat",
         floor_color=(0.84, 0.84, 0.86),  # light grey, vs maze4/8 0.68 / maze13 0.42
         background="empty_office",
@@ -1048,8 +1047,6 @@ HAND_SPECS = {
         point_lights=[(3, 3, 2.5, 4.5, (1.0, 1.0, 1.0), 1.6, (1, 0, 0.4))],
         directional_tint=None,
         clutter=0,
-        # Non-red decoy next to the ball: blue box, ball-sized.
-        decoys=[(2, 5, "box", (0.15, 0.40, 0.95))],
         ball_radius=0.05,
     ),
 }
@@ -1141,7 +1138,7 @@ def _build_one(name, spec):
         wall_height=spec["wall_height"], fix_target=spec.get("fix_target", False),
         target_mode=spec.get("target_mode"),
         point_lights=point_lights, directional_tint=spec.get("directional_tint"),
-        ball_radius=spec.get("ball_radius"), valid_cells=path_cells, chamfers=chamfers,
+        ball_radius=spec.get("ball_radius"), valid_cells=[c for c in path_cells if c not in {(pc, pr) for pc, pr, _ in spec.get("pillars", ())}], chamfers=chamfers,
         floor_texture=spec.get("floor_texture"), decoys=spec.get("decoys", ()), pillars=spec.get("pillars", ()), spawn_pair=spawn_pair,
     )
     svg_text = gmw.svg_dialect(n, walls)

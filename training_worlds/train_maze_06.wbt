@@ -19,12 +19,12 @@ Viewpoint {
     follow "e-puck"
 }
 TexturedBackground {
-  texture "stadium"
+  texture "noon_building_overcast"
   luminosity 1.0
 }
 
 TexturedBackgroundLight {
-  texture "stadium"
+  texture "noon_building_overcast"
   luminosity 1.0
   castShadows FALSE
 }
