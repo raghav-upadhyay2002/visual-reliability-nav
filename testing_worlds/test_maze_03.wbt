@@ -35,7 +35,7 @@ Solid {
             rotation 1 0 0 0
             floorSize 2.8 2.8
             wallAppearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -58,7 +58,7 @@ Solid {
 			name "wall_0_0_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -70,7 +70,7 @@ Solid {
 			name "wall_0_1_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -82,7 +82,7 @@ Solid {
 			name "wall_0_5_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -94,7 +94,7 @@ Solid {
 			name "wall_0_6_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -106,7 +106,7 @@ Solid {
 			name "wall_0_7_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -118,7 +118,7 @@ Solid {
 			name "wall_1_1_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -130,7 +130,7 @@ Solid {
 			name "wall_1_4_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -142,7 +142,7 @@ Solid {
 			name "wall_3_0_e"
 			size 0.05 0.35 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -154,7 +154,7 @@ Solid {
 			name "wall_0_3_s"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -166,7 +166,7 @@ Solid {
 			name "wall_1_4_s"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -178,7 +178,7 @@ Solid {
 			name "wall_2_0_s"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -190,31 +190,31 @@ Solid {
 			name "wall_3_0_s"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
 		}
 
 		Wall {
-			translation  -0.285 -0.525  0
+			translation  -0.31 -0.525  0
 			rotation 0 0 1 1.5707963268
 			name "wall_chamfer_0"
 			size 1.05 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
 		}
 
 		Wall {
-			translation  -0.065 -0.525  0
+			translation  -0.04 -0.525  0
 			rotation 0 0 1 1.5707963268
 			name "wall_chamfer_1"
 			size 1.05 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -226,7 +226,7 @@ Solid {
 			name "wall_chamfer_2"
 			size 0.7 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -238,7 +238,7 @@ Solid {
 			name "wall_chamfer_3"
 			size 0.7 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -250,7 +250,7 @@ Solid {
 			name "wall_chamfer_4"
 			size 0.1 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -262,7 +262,7 @@ Solid {
 			name "wall_chamfer_5"
 			size 0.1 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -274,31 +274,31 @@ Solid {
 			name "wall_chamfer_6"
 			size 0.1 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
 		}
 
 		Wall {
-			translation  -0.415 -2.275  0
+			translation  -0.39 -2.275  0
 			rotation 0 0 1 1.5707963268
 			name "wall_chamfer_7"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
 		}
 
 		Wall {
-			translation  -0.635 -2.275  0
+			translation  -0.66 -2.275  0
 			rotation 0 0 1 1.5707963268
 			name "wall_chamfer_8"
 			size 0.35 0.05 0.3
 			appearance PBRAppearance {
-                baseColor 0.92 0.92 0.9
+                baseColor 0.1 0.6 0.45
                 roughness 1
                 metalness 0
             }
@@ -319,7 +319,7 @@ E-puck {
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=8;cell_size=0.35;wall_color=0.92,0.92,0.9;floor_color=1,1,1;target_cell=3,0;target_mode=handspec_farthest;wall_height=0.3;valid_cells=0:4|0:5|0:6|0:7|1:0|1:1|1:2|1:3|1:4|2:0|3:0;canon_start=0,7;canon_target=3,0;canon_heading=4.71239;swap_heading=0.0"
+  customData "grid_size=8;cell_size=0.35;wall_color=0.1,0.6,0.45;floor_color=1,1,1;target_cell=3,0;target_mode=handspec_farthest;wall_height=0.3;valid_cells=0:4|0:5|0:6|0:7|1:0|1:1|1:2|1:3|1:4|2:0|3:0;canon_start=0,7;canon_target=3,0;canon_heading=4.71239;swap_heading=0.0"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each

@@ -291,8 +291,8 @@ _MAZE15_PATH = [
 _MAZE15_WIDTHS = [
     # Tight A (0.22m): maze9-style stubs inset 0.065m from the col-0 west
     # wall (x=-0.35) and the arena rim (x=0), over rows 7-5 (y in [-1.05,0]).
-    (-0.285, -0.525, 1.05, math.pi / 2),
-    (-0.065, -0.525, 1.05, math.pi / 2),
+    (-0.31, -0.525, 1.05, math.pi / 2),
+    (-0.04, -0.525, 1.05, math.pi / 2),
     # Wide C (0.55m): maze12-style shift. Col-1 walls x=-0.35 / x=-0.7 move
     # to x=-0.25 / x=-0.8 over rows 3-2 (y in [-2.1,-1.4]); the 0.1m steps
     # at y=-1.4 (east side; the west side is already covered by s_0_3) and
@@ -303,8 +303,8 @@ _MAZE15_WIDTHS = [
     (-0.30, -2.1, 0.1, 0.0),
     (-0.75, -2.1, 0.1, 0.0),
     # Tight D (0.22m): stubs inset 0.065m inside row 1 (y in [-2.45,-2.1]).
-    (-0.415, -2.275, 0.35, math.pi / 2),
-    (-0.635, -2.275, 0.35, math.pi / 2),
+    (-0.39, -2.275, 0.35, math.pi / 2),
+    (-0.66, -2.275, 0.35, math.pi / 2),
 ]
 _MAZE15_OMIT = [("e", 0, 3), ("e", 0, 2), ("e", 1, 3), ("e", 1, 2)]
 CHECKER_GREY_PATH = TEST_DIR / "textures" / "checker_grey.png"
@@ -368,7 +368,7 @@ CHECKER_TEXTURE_PATH = REPO_ROOT / "training_worlds" / "textures" / "checker.png
 # double up with maze5's (the default checker is multiplied by floor_color,
 # which can only tint black/white -- black stays black -- so a genuinely
 # different two-tone scheme needs its own image).
-CHECKER_MAROON_PATH = REPO_ROOT / "training_worlds" / "textures" / "checker_maroon.png"
+CHECKER_TRAIN_GREY_PATH = REPO_ROOT / "training_worlds" / "textures" / "checker_grey.png"
 
 
 def _ensure_checker_png(path, dark_rgb, light_rgb, squares=8, px=512):
@@ -385,7 +385,7 @@ def _ensure_checker_png(path, dark_rgb, light_rgb, squares=8, px=512):
     img.save(path)
 
 
-_ensure_checker_png(CHECKER_MAROON_PATH, (115, 38, 38), (230, 217, 179))
+_ensure_checker_png(CHECKER_TRAIN_GREY_PATH, (110, 116, 128), (236, 239, 243))
 _ensure_checker_png(CHECKER_GREY_PATH, (110, 116, 128), (236, 239, 243))
 
 HAND_SPECS = {
@@ -438,9 +438,9 @@ HAND_SPECS = {
         # corridor shape. roughness/metalness are fixed inside
         # appearance_snippet()'s 'flat' branch (roughness 1, metalness 0),
         # matching the "moderate roughness, not glossy" ask.
-        wall_color=(0.92, 0.92, 0.90),
-        floor_material="parquetry",
-        floor_color=(0.9, 0.75, 0.55),  # warm-toned multiply over the wood texture
+        wall_color=(0.15, 0.60, 0.30),  # green
+        floor_material="flat",
+        floor_color=(0.55, 0.55, 0.58),  # neutral grey
         background="dusk",  # warmer-toned skybox preset than maze1's empty_office
         luminosity=0.6,
         shadows=False,
@@ -485,7 +485,7 @@ HAND_SPECS = {
         wall_material="painted_wood",
         wall_color=(0.55, 0.38, 0.24),  # warm wood-panel tone
         floor_material="carpet_wooly",
-        floor_color=(0.6, 0.2, 0.2),  # deep red-toned carpet, distinct from
+        floor_color=(0.30, 0.42, 0.70),  # slate blue (was red)  # deep red-toned carpet, distinct from
         # maze1's tile (near-white) and maze2's wood floor (warm tan)
         background="noon_cloudy_countryside",
         luminosity=0.9,
@@ -516,7 +516,7 @@ HAND_SPECS = {
         # but that's a narrow gap -- nudged apart (0.5 / 0.68) so the
         # wall/floor boundary stays visually distinguishable to the camera,
         # per the spec's own explicit "double-check, adjust if needed" note.
-        wall_color=(0.5, 0.5, 0.5),
+        wall_color=(0.35, 0.30, 0.75),  # blue-violet
         floor_material="flat",  # plain PBRAppearance, no texture
         floor_color=(0.68, 0.68, 0.68),
         background="empty_office",  # same neutral preset as maze1
@@ -645,8 +645,8 @@ HAND_SPECS = {
         # walnut colorOverride instead of maze2's warm tan (0.9, 0.75, 0.55)
         # -- enough visual separation that maze2 and maze7 don't read as the
         # same floor despite sharing a PROTO.
-        floor_material="parquetry",
-        floor_color=(0.45, 0.30, 0.18),
+        floor_material="flat",
+        floor_color=(0.55, 0.55, 0.57),  # neutral grey (walnut read as brick)
         background="empty_office",  # same neutral-bright preset as maze1
         luminosity=1.2,  # at/above maze1's tuned 1.15 -- "clearly bright"
         shadows=False,
@@ -680,8 +680,8 @@ HAND_SPECS = {
         # PaintedWood again (same PROTO/tint as maze3's wall treatment) --
         # colorOverride so wall_color still drives ColorWallDetector's
         # hue-matching the same way.
-        wall_material="painted_wood",
-        wall_color=(0.55, 0.38, 0.24),
+        wall_material="flat",  # flat paint: wood grain tripped the target detector
+        wall_color=(0.15, 0.55, 0.75),  # cyan-blue
         # Plain flat grey again (same PROTO-less PBRAppearance/tint as
         # maze4's floor) -- fine to reuse since maze4's walls are concrete
         # (different material/texture), so this wall/floor pairing doesn't
@@ -719,7 +719,7 @@ HAND_SPECS = {
         # Plain flat off-white (same PROTO-less PBRAppearance/tint as
         # maze2's walls).
         wall_material="flat",
-        wall_color=(0.92, 0.92, 0.90),
+        wall_color=(0.55, 0.75, 0.15),  # yellow-green
         # CarpetFibers again (same PROTO as maze3) but a cool blue-grey
         # colorOverride instead of maze3's deep red (0.6, 0.2, 0.2), so the
         # two carpets don't read as identical despite sharing a PROTO.
@@ -767,15 +767,15 @@ HAND_SPECS = {
         # RoughConcrete again (maze4's PROTO), but a darker, cooler grey
         # colorOverride than maze4's (0.5, 0.5, 0.5).
         wall_material="rough_concrete",
-        wall_color=(0.38, 0.42, 0.48),
+        wall_color=(0.65, 0.25, 0.60),  # magenta
         # Checker floor via a maroon/cream image (not maze5's black/white),
         # so concrete + checker here doesn't double up with maze5's blue
         # walls + black/white checker. floor_color stays white: the image's
         # own tones are the scheme, the multiply tint is a no-op.
         floor_material="checker_image",
         floor_color=(1, 1, 1),
-        floor_texture=("textures/checker_maroon.png", 2.0),
-        background="stadium_dry",  # not used by any prior maze
+        floor_texture=("textures/checker_grey.png", 2.0),
+        background="noon_cloudy_countryside",  # no stadium seating
         luminosity=1.3,  # bright, same as maze4
         shadows=False,
         # Centered overhead, cool tint -- maze4's light, at the same n=4 grid
@@ -823,9 +823,9 @@ HAND_SPECS = {
         target_mode="handspec_farthest",
         fix_target=True,
         wall_material="porcelain_chevron_tiles",
-        wall_color=(0.70, 0.80, 0.78),  # cool sage, vs maze6's warm cream
-        floor_material="parquetry",
-        floor_color=(0.72, 0.42, 0.32),  # cherry, vs maze2's tan / maze7's walnut
+        wall_color=(0.35, 0.65, 0.25),  # lime green
+        floor_material="cement_tiles",
+        floor_color=(0.45, 0.55, 0.72),  # slate blue
         background="noon_park_empty",
         luminosity=0.9,
         shadows=True,
@@ -900,7 +900,7 @@ HAND_SPECS = {
         target_mode="handspec_farthest",
         fix_target=True,
         wall_material="flat",
-        wall_color=(0.92, 0.92, 0.90),
+        wall_color=(0.10, 0.60, 0.45),  # teal-green
         floor_material="checker_image",
         floor_color=(1, 1, 1),
         floor_texture=("textures/checker_grey.png", 3.0),  # ~0.117m squares
@@ -923,7 +923,7 @@ HAND_SPECS = {
         target_mode="handspec_ring_far_side",
         fix_target=True,
         wall_material="rough_concrete",
-        wall_color=(0.62, 0.58, 0.52),  # warm tan, vs maze4 (0.5 grey) / maze10 (cool dark grey)
+        wall_color=(0.50, 0.30, 0.70),  # violet
         floor_material="cement_tiles",
         floor_color=(0.52, 0.62, 0.50),  # sage, vs maze1 near-white / maze6 blue-grey / maze11 terracotta
         background="mountains",  # not used by any prior maze
@@ -1002,8 +1002,8 @@ HAND_SPECS = {
         fix_target=True,
         # RedBricks has no colorOverride, so a tint distinct from mazes 1/7/13
         # isn't possible; wall_color is only hue-matching metadata.
-        wall_material="red_bricks",
-        wall_color=(0.62, 0.31, 0.24),
+        wall_material="rough_concrete",
+        wall_color=(0.20, 0.60, 0.30),  # green
         floor_material="carpet_wooly",
         floor_color=(0.55, 0.40, 0.60),  # plum; maze3 red, maze9 blue-grey, maze14 olive
         background="noon_park_empty",

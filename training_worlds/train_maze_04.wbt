@@ -36,7 +36,7 @@ Solid {
             rotation 1 0 0 0
             floorSize 2.0 2.0
             wallAppearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
             floorAppearance PBRAppearance {
                 baseColor 0.68 0.68 0.68
@@ -51,7 +51,7 @@ Solid {
 			name "wall_0_2_e"
 			size 0.05 0.5 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -61,7 +61,7 @@ Solid {
 			name "wall_0_3_e"
 			size 0.05 0.5 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -71,7 +71,7 @@ Solid {
 			name "wall_2_1_e"
 			size 0.05 0.5 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -81,7 +81,7 @@ Solid {
 			name "wall_0_0_s"
 			size 0.5 0.05 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -91,7 +91,7 @@ Solid {
 			name "wall_1_0_s"
 			size 0.5 0.05 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -101,7 +101,7 @@ Solid {
 			name "wall_1_1_s"
 			size 0.5 0.05 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -111,7 +111,7 @@ Solid {
 			name "wall_2_0_s"
 			size 0.5 0.05 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -121,7 +121,7 @@ Solid {
 			name "wall_2_1_s"
 			size 0.5 0.05 0.3
 			appearance RoughConcrete {
-                colorOverride 0.5 0.5 0.5
+                colorOverride 0.35 0.3 0.75
             }
 		}
 
@@ -140,7 +140,7 @@ E-puck {
   rotation 0 0 1 4.71239
   controller "maze_nav"
   supervisor TRUE
-  customData "grid_size=4;cell_size=0.5;wall_color=0.5,0.5,0.5;floor_color=0.68,0.68,0.68;target_cell=2,1;target_mode=handspec_farthest;wall_height=0.3;valid_cells=0:1|0:2|0:3|1:1|2:1;canon_start=0,3;canon_target=2,1;canon_heading=4.71239;swap_heading=0.0"
+  customData "grid_size=4;cell_size=0.5;wall_color=0.35,0.3,0.75;floor_color=0.68,0.68,0.68;target_cell=2,1;target_mode=handspec_farthest;wall_height=0.3;valid_cells=0:1|0:2|0:3|1:1|2:1;canon_start=0,3;canon_target=2,1;canon_heading=4.71239;swap_heading=0.0"
   camera_width 256
   camera_height 192
   # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
