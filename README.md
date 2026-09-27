@@ -171,3 +171,14 @@ original flat, untextured look if omitted.
 See the script's own docstring (`python tools/generate_maze_world.py --help`)
 for the `convert` mode (turning an existing `.svg` into a `.wbt`) and the
 full set of layout/appearance options.
+
+
+
+
+@MISC{Webots,
+  AUTHOR = {Webots},
+  TITLE  = {http://www.cyberbotics.com},
+  NOTE   = {Commercial Mobile Robot Simulation Software},
+  EDITOR = {Cyberbotics Ltd.},
+  URL    = {http://www.cyberbotics.com}
+}

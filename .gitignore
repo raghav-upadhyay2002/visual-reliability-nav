@@ -35,3 +35,4 @@ testing_worlds/mazesolving_test.wbt
 # before the 2026-09-21 20-maze rebuild) -- redundant with git history,
 # kept out of the repo so it doesn't get committed as dead weight
 old_worlds/
+controllers/new_main/logs/
