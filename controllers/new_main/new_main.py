@@ -94,6 +94,34 @@ COLLISION_CLEARANCE_M = 0.04  # same as maze_nav/config.py; e-puck radius is ~0.
 self_node = robot.getSelf()
 world_meta = read_world_meta(self_node)
 wall_boxes = collect_wall_boxes(robot)
+grid_size = world_meta['grid_size']
+cell_size = world_meta['cell_size']
+arena_size = grid_size * cell_size  # arena spans [-arena_size, 0] on both axes
+
+
+# Top-down maze map (display/logging only)
+MAP_PX = 400
+
+
+def world_to_px(x, y):
+    return (int((x + arena_size) / arena_size * MAP_PX), int(-y / arena_size * MAP_PX))
+
+
+map_background = np.full((MAP_PX, MAP_PX, 3), 255, dtype=np.uint8)
+cv2.rectangle(map_background, (0, 0), (MAP_PX - 1, MAP_PX - 1), (80, 80, 80), 3)
+for wx, wy, hx, hy, wall_angle in wall_boxes:
+    cos_a, sin_a = math.cos(wall_angle), math.sin(wall_angle)
+    corners = [
+        world_to_px(wx + lx * cos_a - ly * sin_a, wy + lx * sin_a + ly * cos_a)
+        for lx, ly in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))
+    ]
+    cv2.fillPoly(map_background, [np.array(corners, dtype=np.int32)], (80, 80, 80))
+
+trail_px = []
+collision_px = []
+map_img = map_background.copy()
+path_length_m = 0.0
+prev_xy = None
 
 
 # Set up logging: one CSV per run, with BGR/grayscale frames saved alongside it
@@ -107,6 +135,7 @@ log_writer = csv.writer(log_file)
 log_writer.writerow([
     'sim_time_s', 'sum_left_flow', 'sum_right_flow', 'left_speed', 'right_speed',
     'dist_to_nearest_wall_m', 'collided',
+    'robot_x', 'robot_y', 'robot_heading', 'grid_row', 'grid_col', 'path_length_m',
     'bgr_image_path', 'gray_image_path',
 ])
 
@@ -128,7 +157,6 @@ while robot.step(TIME_STEP) != -1:
     img = np.frombuffer(img_data, dtype=np.uint8).reshape((height, width, 4))  # Reshape the image data to (height, width, 4)
     img_bgr = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
     cv2.imshow('Camera View', img_bgr)  # Display the camera view in a window
-    cv2.waitKey(1)
     curr_gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)  # Convert the current frame to grayscale
 
     # save this frame's BGR and grayscale images, named by sim time
@@ -142,9 +170,39 @@ while robot.step(TIME_STEP) != -1:
 
     # collision check (logged only, does not affect the wheels)
     robot_xy = self_node.getPosition()[:2]
-    dist_to_nearest_wall_m = nearest_wall_distance_m(
-        robot_xy, wall_boxes, world_meta['grid_size'], world_meta['cell_size'])
+    dist_to_nearest_wall_m = nearest_wall_distance_m(robot_xy, wall_boxes, grid_size, cell_size)
     collided = dist_to_nearest_wall_m < COLLISION_CLEARANCE_M
+
+    # pose tracking (logged/displayed only, does not affect the wheels)
+    robot_x, robot_y = robot_xy
+    orientation = self_node.getOrientation()
+    robot_heading = math.atan2(orientation[3], orientation[0])
+    grid_col = min(max(int(-robot_x // cell_size), 0), grid_size - 1)
+    grid_row = min(max(int((robot_y + arena_size) // cell_size), 0), grid_size - 1)
+    if prev_xy is not None:
+        path_length_m += math.dist(prev_xy, robot_xy)
+    prev_xy = robot_xy
+    pose_cols = [
+        f"{robot_x:.4f}", f"{robot_y:.4f}", f"{robot_heading:.4f}",
+        grid_row, grid_col, f"{path_length_m:.4f}",
+    ]
+
+    # draw the live top-down map: walls, path so far, wall hits, robot + heading
+    robot_px = world_to_px(robot_x, robot_y)
+    trail_px.append(robot_px)
+    if collided:
+        collision_px.append(robot_px)
+    map_img = map_background.copy()
+    if len(trail_px) > 1:
+        cv2.polylines(map_img, [np.array(trail_px, dtype=np.int32)], False, (255, 0, 0), 2)
+    for p in collision_px:
+        cv2.circle(map_img, p, 3, (0, 0, 255), -1)
+    cv2.circle(map_img, robot_px, 7, (0, 0, 255) if collided else (0, 170, 0), -1)
+    heading_tip = (int(robot_px[0] + 14 * math.cos(robot_heading)),
+                   int(robot_px[1] - 14 * math.sin(robot_heading)))
+    cv2.line(map_img, robot_px, heading_tip, (0, 0, 0), 2)
+    cv2.imshow('Maze Map', map_img)
+    cv2.waitKey(1)  # refreshes both the camera and map windows
 
 
     #intialize the first frame and move forward
@@ -155,6 +213,7 @@ while robot.step(TIME_STEP) != -1:
         log_writer.writerow([
             f"{sim_time_s:.3f}", '', '', f"{MAX_SPEED*0.5:.4f}", f"{MAX_SPEED*0.5:.4f}",
             f"{dist_to_nearest_wall_m:.4f}", collided,
+            *pose_cols,
             bgr_image_path, gray_image_path,
         ])
         log_file.flush()
@@ -215,6 +274,7 @@ while robot.step(TIME_STEP) != -1:
         f"{sim_time_s:.3f}", f"{sum_left_flow:.4f}", f"{sum_right_flow:.4f}",
         f"{left_speed:.4f}", f"{right_speed:.4f}",
         f"{dist_to_nearest_wall_m:.4f}", collided,
+        *pose_cols,
         bgr_image_path, gray_image_path,
     ])
     log_file.flush()
@@ -224,3 +284,4 @@ while robot.step(TIME_STEP) != -1:
     prev_gray = curr_gray
 
 log_file.close()
+cv2.imwrite(os.path.join(log_dir, 'trajectory.png'), map_img)
