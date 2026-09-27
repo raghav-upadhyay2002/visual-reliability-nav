@@ -207,6 +207,7 @@ Solid {
 	]
 }
 E-puck {
+  window "<generic>"
   translation -0.75 -1.75 0.0248092
   rotation 0 0 1 4.71239
   controller "maze_nav"
