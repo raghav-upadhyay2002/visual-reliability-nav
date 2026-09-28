@@ -36,3 +36,7 @@ testing_worlds/mazesolving_test.wbt
 # kept out of the repo so it doesn't get committed as dead weight
 old_worlds/
 controllers/new_main/logs/
+
+# Collected perception training data (see controllers/collect_labels/) --
+# large image/label dumps, regenerable by re-running the collector
+perception_data/
