@@ -165,7 +165,7 @@ E-puck {
   window "<generic>"
   translation -0.25 -3.25 0.0248092
   rotation 0 0 1 4.71239
-  controller "maze_nav"
+  controller "new_main"
   supervisor TRUE
   customData "grid_size=7;cell_size=0.5;wall_color=0.2,0.8,0.73;floor_color=1,1,1;target_cell=2,6;target_mode=handspec_room_far_corner;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:4|1:6|2:4|2:5|2:6;canon_start=0,0;canon_target=2,6;canon_heading=1.5708;swap_heading=0.0;start1=0,4,3.14159;start2=0,2,1.5708;start3=0,6,3.14159"
   camera_width 256
