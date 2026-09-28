@@ -66,8 +66,11 @@ def read_bgr(camera):
 
 
 def read_depth(rf):
+    # RangeFinder has no working 'buffer' mode in this API build (unlike
+    # Camera.getImage()): data_type='list' is the only mode that actually
+    # slices the underlying ctypes float pointer to width*height.
     w, h = rf.getWidth(), rf.getHeight()
-    return np.frombuffer(rf.getRangeImage(data_type='buffer'), np.float32).reshape(h, w).copy()
+    return np.array(rf.getRangeImage(data_type='list'), dtype=np.float32).reshape(h, w)
 
 
 def device_pose(node):
@@ -80,7 +83,7 @@ def check_alignment(robot, tag, cam, rf):
     same_size = (cam.getWidth(), cam.getHeight()) == (rf.getWidth(), rf.getHeight())
     same_fov = abs(cam.getFov() - rf.getFov()) < 1e-6
     try:
-        (Rc, tc), (Rr, tr) = device_pose(robot.getFromDevice(cam)), device_pose(robot.getFromDevice(rf))
+        (Rc, tc), (Rr, tr) = device_pose(robot.getFromDevice(cam._tag)), device_pose(robot.getFromDevice(rf._tag))
         dp, dR = float(np.linalg.norm(tc - tr)), float(np.abs(Rc - Rr).max())
     except Exception as exc:  # e.g. an older Webots without getFromDevice
         print(f'[collect_labels] {tag}: could not compare poses ({exc}); check alignment by eye in the previews')
@@ -182,7 +185,10 @@ def main():
             continue
         cam.enable(ts)
         rf.enable(ts)
-        sensors.append((tag, cam, rf, robot.getFromDevice(rf)))
+        # getFromDevice() wants the device's integer tag, not the Device
+        # object -- this build's Python API has no public getTag(), so use
+        # the private _tag it stores internally (device.py's Device.__init__).
+        sensors.append((tag, cam, rf, robot.getFromDevice(rf._tag)))
     if not sensors or sensors[0][0] != 'front':
         raise RuntimeError('front camera/range-finder pair not found -- is this a perception world?')
 
