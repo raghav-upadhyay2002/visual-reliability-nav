@@ -8,7 +8,10 @@ for the front and right cameras:
     label/NNNNNN.png  0 = floor, 1 = obstacle, 255 = ignore (sky / no return)
     depth/NNNNNN.png  uint16 planar depth in millimetres from the aligned
                       RangeFinder (0 = no return); for measuring distance error later
-plus index.csv (one row per sample) and a few preview overlays.
+plus index.csv (one row per sample), a few preview overlays, and run_info.json
+(alignment check, floor calibration, counts, warnings or the error that stopped
+the run). Webots does not pass controller output through to a redirected
+stdout here, so run_info.json is the record to check after a batch run.
 
 Simulator information (pose, wall geometry, depth) is used here only to build
 TRAINING LABELS. None of it is an input to the navigation method.
@@ -23,10 +26,12 @@ Environment variables (all optional):
 """
 
 import csv
+import json
 import math
 import os
 import random
 import sys
+import traceback
 import zlib
 from pathlib import Path
 
@@ -59,6 +64,17 @@ PREVIEW_EVERY = 25
 # the camera they pair with.
 PAIRS = [('front', 'camera', 'depth_front'), ('right', 'camera_right', 'depth_right')]
 
+# Everything worth checking after an unattended run; written to run_info.json.
+RUN_INFO = {'status': 'started', 'alignment': {}, 'floor_calibration': {}, 'warnings': []}
+
+
+def write_run_info(out_dir):
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / 'run_info.json').write_text(json.dumps(RUN_INFO, indent=2))
+    except Exception as exc:  # never let the report hide the real error
+        print(f'[collect_labels] could not write run_info.json: {exc}')
+
 
 def read_bgr(camera):
     w, h = camera.getWidth(), camera.getHeight()
@@ -87,8 +103,13 @@ def check_alignment(robot, tag, cam, rf):
         dp, dR = float(np.linalg.norm(tc - tr)), float(np.abs(Rc - Rr).max())
     except Exception as exc:  # e.g. an older Webots without getFromDevice
         print(f'[collect_labels] {tag}: could not compare poses ({exc}); check alignment by eye in the previews')
+        RUN_INFO['alignment'][tag] = {'result': 'unknown', 'error': repr(exc),
+                                      'size_match': same_size, 'fov_match': same_fov}
         return None if (same_size and same_fov) else False
     ok = same_size and same_fov and dp < 1e-3 and dR < 1e-3
+    RUN_INFO['alignment'][tag] = {'result': 'OK' if ok else 'MISALIGNED', 'size_match': same_size,
+                                  'fov_match': same_fov, 'position_offset_mm': round(dp * 1000, 4),
+                                  'max_orientation_diff': dR}
     print(f'[collect_labels] {tag}: size match={same_size} fov match={same_fov} '
           f'position offset={dp * 1000:.2f} mm max orientation diff={dR:.2e} -> {"OK" if ok else "MISALIGNED"}')
     return ok
@@ -164,6 +185,8 @@ def calibrate_floor_z(robot, self_node, ts, rng, meta, boxes, z_rest, front):
     if not estimates:
         raise RuntimeError('floor calibration failed: no open pose with a flat bottom strip; set LABELS_FLOOR_Z')
     floor_z = float(np.median(estimates))
+    RUN_INFO['floor_calibration'] = {'floor_z_m': floor_z, 'poses_used': len(estimates),
+                                     'spread_mm': 1000 * (max(estimates) - min(estimates))}
     print(f'[collect_labels] floor_z = {floor_z:.5f} m from {len(estimates)} poses '
           f'(spread {1000 * (max(estimates) - min(estimates)):.3f} mm)')
     return floor_z
@@ -171,6 +194,24 @@ def calibrate_floor_z(robot, self_node, ts, rng, meta, boxes, z_rest, front):
 
 def main():
     robot = Supervisor()
+    world = Path(robot.getWorldPath()).stem
+    RUN_INFO['world'] = world
+    try:
+        run(robot, world)
+        RUN_INFO['status'] = 'done'
+    except Exception as exc:
+        RUN_INFO['status'] = 'error'
+        RUN_INFO['error'] = ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        print(RUN_INFO['error'])
+    finally:
+        write_run_info(OUT_ROOT / world)
+    # In a batch run, quit even after an error -- otherwise Webots sits on
+    # this world forever and the loop over worlds never moves on.
+    if AUTO_QUIT:
+        robot.simulationQuit(0 if RUN_INFO['status'] == 'done' else 1)
+
+
+def run(robot, world):
     ts = int(robot.getBasicTimeStep())
     for name in ('left wheel motor', 'right wheel motor'):
         motor = robot.getDevice(name)
@@ -203,13 +244,14 @@ def main():
     boxes = collect_wall_boxes(robot)
     z_rest = self_node.getPosition()[2]
 
-    world = Path(robot.getWorldPath()).stem
     seed = os.environ.get('LABELS_SEED') or str(zlib.crc32(world.encode()))
     rng = random.Random(seed)
 
     floor_env = os.environ.get('LABELS_FLOOR_Z')
     floor_z = float(floor_env) if floor_env else calibrate_floor_z(
         robot, self_node, ts, rng, meta, boxes, z_rest, sensors[0])
+    if floor_env:
+        RUN_INFO['floor_calibration'] = {'floor_z_m': floor_z, 'source': 'LABELS_FLOOR_Z'}
 
     out = OUT_ROOT / world
     for tag, *_ in sensors:
@@ -252,7 +294,7 @@ def main():
             name = f'{saved:06d}'
             cv2.imwrite(str(out / tag / 'rgb' / f'{name}.png'), bgr)
             cv2.imwrite(str(out / tag / 'label' / f'{name}.png'), labels)
-            depth_mm = np.clip(np.nan_to_num(depth, nan=0.0, posinf=0.0) * 1000.0, 0, 65535).astype(np.uint16)
+            depth_mm = np.clip(np.rint(np.nan_to_num(depth, nan=0.0, posinf=0.0) * 1000.0), 0, 65535).astype(np.uint16)
             cv2.imwrite(str(out / tag / 'depth' / f'{name}.png'), depth_mm)
             row += [round(stats['floor_share'], 4), round(stats['obstacle_share'], 4), round(stats['ignore_share'], 4),
                     round(stats['floor_height_median_m'], 6), round(stats['below_floor_share'], 5)]
@@ -268,11 +310,12 @@ def main():
 
     index_file.close()
     print(f'[collect_labels] {world}: done, {saved} saved, {skipped} skipped -> {out}')
+    RUN_INFO.update({'saved': saved, 'skipped': skipped, 'worst_below_floor_share': worst_below})
     if worst_below > 0.01:
-        print(f'[collect_labels] WARNING: up to {100 * worst_below:.1f}% of pixels came out >2 cm below the floor. '
-              'The axis convention or floor_z is wrong; do not train on this data.')
-    if AUTO_QUIT:
-        robot.simulationQuit(0)
+        msg = (f'up to {100 * worst_below:.1f}% of pixels came out >2 cm below the floor. '
+               'The axis convention or floor_z is wrong; do not train on this data.')
+        print(f'[collect_labels] WARNING: {msg}')
+        RUN_INFO['warnings'].append(msg)
 
 
 if __name__ == '__main__':
