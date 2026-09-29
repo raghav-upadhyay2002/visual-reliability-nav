@@ -37,6 +37,10 @@ tools/                   generate_maze_world.py -- generates new maze .wbt
                          worlds (and matching .svg previews) from a seed.
 training_worlds/         Maze worlds used for training/development (11).
 testing_worlds/          Held-out maze worlds for evaluation (4).
+protos/                  Patched E-puck.proto that every world loads (relative
+                         EXTERNPROTO). Upstream's translucent body-LED shell
+                         sat ~5 mm from the front camera and drew a thin "V"
+                         into every front frame; the shell mesh is removed.
 RESULTS.md               Current baseline results table (success/collision/
                          timeout rates by corruption type, severity, maze).
 ```

@@ -300,6 +300,7 @@ def _write_world(spec, out_path_no_ext):
         num_clutter=spec.clutter, clutter_seed=f"{spec.name}_clutter",
         wall_height=spec.wall_height, target_mode=spec.target_mode, fix_target=True,
         point_lights=point_lights, directional_tint=spec.directional_tint,
+        world_dir=out_path_no_ext.parent,
     )
     svg_text = gmw.svg_dialect(spec.n, spec.walls)
     out_path_no_ext.parent.mkdir(parents=True, exist_ok=True)

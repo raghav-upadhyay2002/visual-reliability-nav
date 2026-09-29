@@ -101,7 +101,8 @@ def render_world(spec):
         n, walls, start, target, controller="maze_nav",
         wall_color=tuple(spec["wall_color"]), floor_color=tuple(spec["floor_color"]),
         wall_material=spec["wall_material"], floor_material=spec["floor_material"],
-        background=spec["background"], luminosity=spec["luminosity"], cast_shadows=spec["shadows"], num_clutter=0)
+        background=spec["background"], luminosity=spec["luminosity"], cast_shadows=spec["shadows"], num_clutter=0,
+        world_dir=WORLDS_DIR / spec["split"])
     return wbt, g.svg_dialect(n, walls)
 
 

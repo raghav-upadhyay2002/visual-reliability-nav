@@ -49,6 +49,7 @@ Usage:
 """
 import argparse
 import colorsys
+import os
 import random
 import re
 import xml.etree.ElementTree as ET
@@ -56,6 +57,17 @@ from collections import deque
 from pathlib import Path
 
 DEFAULT_CELL = 0.5  # meters per grid cell
+
+# The repo's patched E-puck.proto (see the LOCAL MODIFICATION note at its top: it drops the
+# translucent body-LED shell that put a thin "V" into every front-camera frame). Worlds
+# reference it by a URL relative to the .wbt file, so it depends on where the world is written.
+EPUCK_PROTO = Path(__file__).resolve().parents[1] / "protos" / "E-puck.proto"
+
+
+def epuck_proto_ref(world_dir):
+    return Path(os.path.relpath(EPUCK_PROTO, Path(world_dir).resolve())).as_posix()
+
+
 WALL_THICKNESS = 0.05
 WALL_HEIGHT = 0.15
 
@@ -329,7 +341,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/apartment_structure/protos/Wall.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+EXTERNPROTO "{epuck_proto}"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/balls/protos/Ball.proto"
 {extra_externprotos}WorldInfo {{
 info [
@@ -588,7 +600,8 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
                 background='mountains', luminosity=1.0, cast_shadows=False,
                 num_clutter=0, clutter_seed=None, wall_height=WALL_HEIGHT,
                 target_mode=None, fix_target=False, point_lights=(), directional_tint=None,
-                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None, decoys=(), pillars=(), spawn_pair=None, extra_starts=()):
+                ball_radius=None, valid_cells=None, chamfers=(), floor_texture=None, decoys=(), pillars=(), spawn_pair=None, extra_starts=(),
+                world_dir=None):
     """`fix_target`: also bake `target_cell`/`target_mode` into customData so
     controllers/maze_nav/spawn.py holds the target fixed and only randomizes
     the start cell at eval time, instead of randomizing both every trial.
@@ -596,7 +609,11 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     optional local "brighter here, dimmer there" lighting.
     `directional_tint`: optional (r, g, b, intensity) for a warm/cool tinted
     DirectionalLight layered over the skybox light (color-temperature
-    variation). Both default to off, so existing callers are unaffected."""
+    variation). Both default to off, so existing callers are unaffected.
+    `world_dir`: the folder the .wbt will be written to (required -- the E-puck
+    EXTERNPROTO is a path relative to the world file)."""
+    if world_dir is None:
+        raise ValueError("render_wbt needs world_dir (folder the .wbt is written to) to point at protos/E-puck.proto")
     ax = ay = round(-n * cell / 2, 10)
     floor_size = round(n * cell, 10)
     vx, vy, vz = round(ax - 2 * cell, 10), ay, round(2 * cell * n, 10)
@@ -644,7 +661,7 @@ def render_wbt(n, walls, start, target, controller="maze_nav", start_rotation=4.
     out = [WBT_HEADER.format(
         vx=vx, vy=vy, vz=vz, ax=ax, ay=ay, floor_size=floor_size,
         wall_appearance=wall_appearance, floor_appearance=floor_appearance,
-        extra_externprotos=extra_externprotos, background=background,
+        extra_externprotos=extra_externprotos, background=background, epuck_proto=epuck_proto_ref(world_dir),
         luminosity=luminosity, cast_shadows="TRUE" if cast_shadows else "FALSE",
         directional_tint_block=directional_tint_block,
     )]
@@ -801,7 +818,8 @@ def main():
                            cell=args.cell_size, wall_material=args.wall_material,
                            floor_material=args.floor_material, background=args.background,
                            luminosity=args.luminosity, cast_shadows=args.shadows,
-                           num_clutter=args.clutter, clutter_seed=clutter_seed)
+                           num_clutter=args.clutter, clutter_seed=clutter_seed,
+                           world_dir=Path(args.out).parent)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

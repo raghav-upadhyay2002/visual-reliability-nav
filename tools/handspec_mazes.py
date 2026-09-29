@@ -1159,6 +1159,7 @@ def _build_one(name, spec):
         point_lights=point_lights, directional_tint=spec.get("directional_tint"),
         ball_radius=spec.get("ball_radius"), valid_cells=[c for c in path_cells if c not in {(pc, pr) for pc, pr, _ in spec.get("pillars", ())}], chamfers=chamfers,
         floor_texture=spec.get("floor_texture"), decoys=spec.get("decoys", ()), pillars=spec.get("pillars", ()), spawn_pair=spawn_pair, extra_starts=extra_starts,
+        world_dir=out_dir,
     )
     svg_text = gmw.svg_dialect(n, walls)
     out_path = out_dir / name
