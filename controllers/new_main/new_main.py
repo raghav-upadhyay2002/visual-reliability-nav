@@ -3,6 +3,8 @@ import numpy as np
 import random
 import os
 import cv2
+import torch 
+import torch.nn as nn
 
 robot = Robot()
 TIME_STEP = 64
@@ -47,7 +49,7 @@ turn_direction = 1
 
 
 SAVE_EVERY = 8
-MAX_PAIRS = 500
+MAX_PAIRS = 0
 world_name = os.path.splitext(os.path.basename(robot.getWorldPath()))[0]
 data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', world_name)
 os.makedirs(os.path.join(data_dir, 'rgb'), exist_ok=True)
@@ -55,6 +57,26 @@ os.makedirs(os.path.join(data_dir, 'label'), exist_ok=True)
 print('saving pairs to:', os.path.abspath(data_dir))
 step = 0
 pairs_saved = 0
+
+def block(c_in, c_out):
+    return nn.Sequential(nn.Conv2d(c_in, c_out, 3, padding=1), nn.BatchNorm2d(c_out), nn.ReLU())
+
+model = nn.Sequential(
+    block(3, 16), nn.MaxPool2d(2),
+    block(16, 32), nn.MaxPool2d(2),
+    block(32, 64), nn.MaxPool2d(2),
+    block(64, 64),
+    nn.Upsample(scale_factor=8, mode='bilinear', align_corners=False),
+    block(64, 16),
+    nn.Conv2d(16, 2, 1),
+)
+model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', 'floor_wall_model.pt')
+model.load_state_dict(torch.load(model_path))
+model.eval()
+NET_SIZE = (128, 96)
+print('network loaded from', os.path.abspath(model_path))
+
+
 
 while robot.step(TIME_STEP) != -1:
     step+=1
@@ -77,11 +99,33 @@ while robot.step(TIME_STEP) != -1:
     labels = np.full((height, width), IGNORE, dtype=np.uint8)
     labels[valid & ~is_wall] = FLOOR
     labels[valid & is_wall] = WALL
+    bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
+    robot_level = 0.995 < bottom_ratio < 1.005
+    small = cv2.resize(img_bgr, NET_SIZE, interpolation=cv2.INTER_AREA)
+    x = torch.tensor(small, dtype=torch.float32).permute(2, 0, 1)[None] / 255.0
+    with torch.no_grad():
+        guess_small = model(x).argmax(dim=1)[0].numpy().astype(np.uint8)
+    guess = cv2.resize(guess_small, (width, height), interpolation=cv2.INTER_NEAREST)
+
+    net_colors = np.zeros((height, width, 3), dtype=np.uint8)
+    net_colors[guess == FLOOR] = (0, 200, 0)
+    net_colors[guess == WALL] = (0, 0, 220)
+    cv2.imshow('network guess', cv2.addWeighted(img_bgr, 0.5, net_colors, 0.5, 0))
+
+    known = labels != IGNORE
+    agree = (guess[known] == labels[known]).mean()
+    if step % 16 == 0:
+        if robot_level:
+            print(f'network agrees with depth answer: {100 * agree:.1f}%')
+        else:
+            print('robot tipped: depth answer not trustworthy, skipping this check')
 
     colors = np.zeros((height, width, 3), dtype=np.uint8)
     colors[labels == FLOOR] = (0, 200, 0)
     colors[labels == WALL] = (0, 0, 220)
     colors[labels == IGNORE] = (128, 128, 128)
+
+
     cv2.imshow('floor/wall', cv2.addWeighted(img_bgr, 0.5, colors, 0.5, 0))
 
     cv2.waitKey(1)
@@ -106,8 +150,6 @@ while robot.step(TIME_STEP) != -1:
         left_motor.setVelocity(FORWARD_SPEED)
         right_motor.setVelocity(FORWARD_SPEED)
 
-    bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
-    robot_level = 0.995 < bottom_ratio < 1.005
     if step > 20 and robot_level and step % SAVE_EVERY == 0 and pairs_saved < MAX_PAIRS:
         name = f"{pairs_saved:06d}.png"
         cv2.imwrite(os.path.join(data_dir, 'rgb', name), img_bgr)
