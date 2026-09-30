@@ -21,10 +21,15 @@ print('camera width:', width, ' height:', height)
 
 
 
-depth_sensor= robot.getDevice('depth_front')
-depth_sensor.enable(TIME_STEP)
-print('depth size:', depth_sensor.getWidth(), 'x', depth_sensor.getHeight(),
-      ' max range:', depth_sensor.getMaxRange(), 'm')   
+depth_sensor = robot.getDevice('depth_front')
+HAS_DEPTH = depth_sensor is not None
+if HAS_DEPTH:
+    depth_sensor.enable(TIME_STEP)
+    max_range = depth_sensor.getMaxRange()
+    print('depth size:', depth_sensor.getWidth(), 'x', depth_sensor.getHeight(),
+          ' max range:', max_range, 'm')
+else:
+    print('no depth sensor in this world: camera only')
 
 MAX_SPEED= 6.0
 left_motor= robot.getDevice('left wheel motor')
@@ -37,11 +42,10 @@ CAM_PITCH= 0.3
 FLOOR, WALL, IGNORE= 0,1, 255
 
 
-f= (width/2)/np.tan(depth_sensor.getFov()/2)
+f= (width/2)/np.tan(camera.getFov()/2)
 rows= np.arange(height)+0.5 - height/2
 down= np.sin(CAM_PITCH) + np.cos(CAM_PITCH)*rows/f
 floor_depth= np.where(down>0, CAM_HEIGHT/down, np.inf)
-max_range= depth_sensor.getMaxRange()
 
 
 FORWARD_SPEED = 0.5 * MAX_SPEED
@@ -59,6 +63,11 @@ SAVE_EVERY = 8
 #   LEARN_BATCH      '1' hides the OpenCV windows and quits Webots once MAX_PAIRS are saved
 MAX_PAIRS = int(os.environ.get('LEARN_MAX_PAIRS', '0'))
 BATCH = os.environ.get('LEARN_BATCH') == '1'
+#   LEARN_STEER      'depth' steers by the depth sensor instead of the camera, for collecting pairs in
+#                    worlds where the network can't be trusted yet (ignored if the world has no depth sensor)
+STEER_WITH_DEPTH = os.environ.get('LEARN_STEER') == 'depth' and HAS_DEPTH
+if STEER_WITH_DEPTH:
+    print('steering by the depth sensor (LEARN_STEER=depth)')
 
 
 def show(name, image):
@@ -68,11 +77,13 @@ def show(name, image):
 
 world_name = os.path.splitext(os.path.basename(robot.getWorldPath()))[0]
 data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', world_name)
-os.makedirs(os.path.join(data_dir, 'rgb'), exist_ok=True)
-os.makedirs(os.path.join(data_dir, 'label'), exist_ok=True)
-print('saving pairs to:', os.path.abspath(data_dir))
+if HAS_DEPTH:
+    os.makedirs(os.path.join(data_dir, 'rgb'), exist_ok=True)
+    os.makedirs(os.path.join(data_dir, 'label'), exist_ok=True)
+    print('saving pairs to:', os.path.abspath(data_dir))
 step = 0
 pairs_saved = 0
+nearest_wall = float('inf')   # depth distance of the previous step; only read when STEER_WITH_DEPTH
 
 model = lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=2)
 model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', 'floor_wall_mobilenet.pt')
@@ -86,28 +97,15 @@ print('network loaded from', os.path.abspath(model_path))
 
 
 while robot.step(TIME_STEP) != -1:
-    step+=1
-    raw= camera.getImage()
-    img= np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
-    img_bgr= cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+    step += 1
+
+    # 1. camera picture
+    raw = camera.getImage()
+    img = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
+    img_bgr = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
     show('camera', img_bgr)
 
-    depth= np.array(depth_sensor.getRangeImage(data_type= "list"), dtype=np.float32).reshape((height, width))
-    depth_view= np.clip(depth/ 1.0, 0, 1)
-    depth_view= (255*(1- depth_view)).astype(np.uint8)
-    show('depth', depth_view)
-
-    ratio = depth[150:, :] / floor_depth[150:, None]
-
-
-
-    valid = np.isfinite(depth) & (depth < 0.999 * max_range)
-    is_wall = depth < 0.98 * floor_depth[:, None]
-    labels = np.full((height, width), IGNORE, dtype=np.uint8)
-    labels[valid & ~is_wall] = FLOOR
-    labels[valid & is_wall] = WALL
-    bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
-    robot_level = 0.995 < bottom_ratio < 1.005
+    # 2. network guess: floor or wall for every pixel (camera only)
     small = cv2.resize(img_bgr, NET_SIZE, interpolation=cv2.INTER_AREA)
     small = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
     x = torch.tensor(small, dtype=torch.float32).permute(2, 0, 1)[None] / 255.0
@@ -122,33 +120,7 @@ while robot.step(TIME_STEP) != -1:
     net_colors[guess == WALL] = (0, 0, 220)
     show('network guess', cv2.addWeighted(img_bgr, 0.5, net_colors, 0.5, 0))
 
-    known = labels != IGNORE
-    agree = (guess[known] == labels[known]).mean()
-    if step % 16 == 0:
-        if robot_level:
-            print(f'network agrees with depth answer: {100 * agree:.1f}%   ({net_ms:.0f} ms per guess)')
-        else:
-            print('robot tipped: depth answer not trustworthy, skipping this check')
-
-    colors = np.zeros((height, width, 3), dtype=np.uint8)
-    colors[labels == FLOOR] = (0, 200, 0)
-    colors[labels == WALL] = (0, 0, 220)
-    colors[labels == IGNORE] = (128, 128, 128)
-
-
-    show('floor/wall', cv2.addWeighted(img_bgr, 0.5, colors, 0.5, 0))
-
-    if not BATCH:
-        cv2.waitKey(1)
-
-    middle = labels[:, width // 3 : 2 * width // 3]
-    middle_depth = depth[:, width // 3 : 2 * width // 3]
-    wall_pixels = middle == WALL
-    if wall_pixels.any():
-        nearest_wall = middle_depth[wall_pixels].min()
-    else:
-        nearest_wall = float('inf')
-
+    # 3. how far is the wall straight ahead (camera only)
     middle_guess = guess[:, width // 3 : 2 * width // 3]
     row_numbers = np.arange(height)[:, None]
     wall_rows = np.where(middle_guess == WALL, row_numbers, -1)
@@ -158,10 +130,9 @@ while robot.step(TIME_STEP) != -1:
     column_dist[has_wall] = floor_depth[lowest_wall_row[has_wall]]
     vision_wall = np.percentile(column_dist, 10, method='lower')
 
-    if step % 16 == 0:
-        print(f'wall distance   depth: {nearest_wall:.3f} m   vision: {vision_wall:.3f} m')
-
-    if turn_steps_left == 0 and (vision_wall < VISION_TOO_CLOSE or random.random() < 0.02):
+    # 4. steering (camera only, unless LEARN_STEER=depth)
+    too_close = nearest_wall < WALL_TOO_CLOSE if STEER_WITH_DEPTH else vision_wall < VISION_TOO_CLOSE
+    if turn_steps_left == 0 and (too_close or random.random() < 0.02):
         turn_direction = random.choice([1, -1])
         turn_steps_left = random.randint(5, 25)
 
@@ -173,14 +144,58 @@ while robot.step(TIME_STEP) != -1:
         left_motor.setVelocity(FORWARD_SPEED)
         right_motor.setVelocity(FORWARD_SPEED)
 
-    if step > 20 and robot_level and step % SAVE_EVERY == 0 and pairs_saved < MAX_PAIRS:
-        name = f"{pairs_saved:06d}.png"
-        cv2.imwrite(os.path.join(data_dir, 'rgb', name), img_bgr)
-        cv2.imwrite(os.path.join(data_dir, 'label', name), labels)
-        pairs_saved += 1
-        if pairs_saved == MAX_PAIRS:
-            print('done: saved', MAX_PAIRS, 'pairs')
-            if BATCH:
-                robot.simulationQuit(0)
-                break
+    # 5. checking against depth (only in worlds that have the depth sensor)
+    if HAS_DEPTH:
+        depth = np.array(depth_sensor.getRangeImage(data_type="list"), dtype=np.float32).reshape((height, width))
+        depth_view = np.clip(depth / 1.0, 0, 1)
+        depth_view = (255 * (1 - depth_view)).astype(np.uint8)
+        show('depth', depth_view)
 
+        valid = np.isfinite(depth) & (depth < 0.999 * max_range)
+        is_wall = depth < 0.98 * floor_depth[:, None]
+        labels = np.full((height, width), IGNORE, dtype=np.uint8)
+        labels[valid & ~is_wall] = FLOOR
+        labels[valid & is_wall] = WALL
+        bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
+        robot_level = 0.995 < bottom_ratio < 1.005
+
+        known = labels != IGNORE
+        agree = (guess[known] == labels[known]).mean()
+
+        middle = labels[:, width // 3 : 2 * width // 3]
+        middle_depth = depth[:, width // 3 : 2 * width // 3]
+        wall_pixels = middle == WALL
+        if wall_pixels.any():
+            nearest_wall = middle_depth[wall_pixels].min()
+        else:
+            nearest_wall = float('inf')
+
+        if step % 16 == 0:
+            if robot_level:
+                print(f'network agrees with depth answer: {100 * agree:.1f}%   ({net_ms:.0f} ms per guess)')
+            else:
+                print('robot tipped: depth answer not trustworthy, skipping this check')
+            print(f'wall distance   depth: {nearest_wall:.3f} m   vision: {vision_wall:.3f} m')
+
+        colors = np.zeros((height, width, 3), dtype=np.uint8)
+        colors[labels == FLOOR] = (0, 200, 0)
+        colors[labels == WALL] = (0, 0, 220)
+        colors[labels == IGNORE] = (128, 128, 128)
+        show('floor/wall', cv2.addWeighted(img_bgr, 0.5, colors, 0.5, 0))
+
+        if step > 20 and robot_level and step % SAVE_EVERY == 0 and pairs_saved < MAX_PAIRS:
+            name = f"{pairs_saved:06d}.png"
+            cv2.imwrite(os.path.join(data_dir, 'rgb', name), img_bgr)
+            cv2.imwrite(os.path.join(data_dir, 'label', name), labels)
+            pairs_saved += 1
+            if pairs_saved == MAX_PAIRS:
+                print('done: saved', MAX_PAIRS, 'pairs')
+                if BATCH:
+                    robot.simulationQuit(0)
+                    break
+
+    elif step % 16 == 0:
+        print(f'wall ahead (vision only): {vision_wall:.3f} m   ({net_ms:.0f} ms per guess)')
+
+    if not BATCH:
+        cv2.waitKey(1)
