@@ -47,6 +47,7 @@ max_range= depth_sensor.getMaxRange()
 FORWARD_SPEED = 0.5 * MAX_SPEED
 TURN_SPEED = 0.3 * MAX_SPEED
 WALL_TOO_CLOSE = 0.08
+VISION_TOO_CLOSE = 0.09
 turn_steps_left = 0
 turn_direction = 1
 
@@ -148,7 +149,19 @@ while robot.step(TIME_STEP) != -1:
     else:
         nearest_wall = float('inf')
 
-    if turn_steps_left == 0 and (nearest_wall < WALL_TOO_CLOSE or random.random() < 0.02):
+    middle_guess = guess[:, width // 3 : 2 * width // 3]
+    row_numbers = np.arange(height)[:, None]
+    wall_rows = np.where(middle_guess == WALL, row_numbers, -1)
+    lowest_wall_row = wall_rows.max(axis=0)
+    has_wall = lowest_wall_row >= 0
+    column_dist = np.full(lowest_wall_row.shape, np.inf)
+    column_dist[has_wall] = floor_depth[lowest_wall_row[has_wall]]
+    vision_wall = np.percentile(column_dist, 10, method='lower')
+
+    if step % 16 == 0:
+        print(f'wall distance   depth: {nearest_wall:.3f} m   vision: {vision_wall:.3f} m')
+
+    if turn_steps_left == 0 and (vision_wall < VISION_TOO_CLOSE or random.random() < 0.02):
         turn_direction = random.choice([1, -1])
         turn_steps_left = random.randint(5, 25)
 
