@@ -1,12 +1,16 @@
-from controller import Robot
+from controller import Supervisor
 import numpy as np
 import random
 import os
 import cv2
 import torch 
 import torch.nn as nn
+from torchvision.models.segmentation import lraspp_mobilenet_v3_large
+from torchvision.models import MobileNet_V3_Large_Weights
+from torchvision.models.segmentation import lraspp_mobilenet_v3_large
+import time
 
-robot = Robot()
+robot = Supervisor()
 TIME_STEP = 64
 
 camera = robot.getDevice('camera')
@@ -49,7 +53,18 @@ turn_direction = 1
 
 
 SAVE_EVERY = 8
-MAX_PAIRS = 0
+# Batch runs set these from outside (defaults keep the interactive behaviour):
+#   LEARN_MAX_PAIRS  how many pairs to save (0 = save none)
+#   LEARN_BATCH      '1' hides the OpenCV windows and quits Webots once MAX_PAIRS are saved
+MAX_PAIRS = int(os.environ.get('LEARN_MAX_PAIRS', '0'))
+BATCH = os.environ.get('LEARN_BATCH') == '1'
+
+
+def show(name, image):
+    if not BATCH:
+        cv2.imshow(name, image)
+
+
 world_name = os.path.splitext(os.path.basename(robot.getWorldPath()))[0]
 data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', world_name)
 os.makedirs(os.path.join(data_dir, 'rgb'), exist_ok=True)
@@ -58,21 +73,12 @@ print('saving pairs to:', os.path.abspath(data_dir))
 step = 0
 pairs_saved = 0
 
-def block(c_in, c_out):
-    return nn.Sequential(nn.Conv2d(c_in, c_out, 3, padding=1), nn.BatchNorm2d(c_out), nn.ReLU())
-
-model = nn.Sequential(
-    block(3, 16), nn.MaxPool2d(2),
-    block(16, 32), nn.MaxPool2d(2),
-    block(32, 64), nn.MaxPool2d(2),
-    block(64, 64),
-    nn.Upsample(scale_factor=8, mode='bilinear', align_corners=False),
-    block(64, 16),
-    nn.Conv2d(16, 2, 1),
-)
-model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', 'floor_wall_model.pt')
+model = lraspp_mobilenet_v3_large(weights=None, weights_backbone=None, num_classes=2)
+model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', 'floor_wall_mobilenet.pt')
 model.load_state_dict(torch.load(model_path))
 model.eval()
+MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 NET_SIZE = (128, 96)
 print('network loaded from', os.path.abspath(model_path))
 
@@ -83,12 +89,12 @@ while robot.step(TIME_STEP) != -1:
     raw= camera.getImage()
     img= np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
     img_bgr= cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
-    cv2.imshow('camera', img_bgr)
+    show('camera', img_bgr)
 
     depth= np.array(depth_sensor.getRangeImage(data_type= "list"), dtype=np.float32).reshape((height, width))
     depth_view= np.clip(depth/ 1.0, 0, 1)
     depth_view= (255*(1- depth_view)).astype(np.uint8)
-    cv2.imshow('depth', depth_view)
+    show('depth', depth_view)
 
     ratio = depth[150:, :] / floor_depth[150:, None]
 
@@ -102,21 +108,24 @@ while robot.step(TIME_STEP) != -1:
     bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
     robot_level = 0.995 < bottom_ratio < 1.005
     small = cv2.resize(img_bgr, NET_SIZE, interpolation=cv2.INTER_AREA)
+    small = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
     x = torch.tensor(small, dtype=torch.float32).permute(2, 0, 1)[None] / 255.0
+    t0 = time.perf_counter()
     with torch.no_grad():
-        guess_small = model(x).argmax(dim=1)[0].numpy().astype(np.uint8)
+        guess_small = model((x - MEAN) / STD)['out'].argmax(dim=1)[0].numpy().astype(np.uint8)
+    net_ms = 1000 * (time.perf_counter() - t0)
     guess = cv2.resize(guess_small, (width, height), interpolation=cv2.INTER_NEAREST)
 
     net_colors = np.zeros((height, width, 3), dtype=np.uint8)
     net_colors[guess == FLOOR] = (0, 200, 0)
     net_colors[guess == WALL] = (0, 0, 220)
-    cv2.imshow('network guess', cv2.addWeighted(img_bgr, 0.5, net_colors, 0.5, 0))
+    show('network guess', cv2.addWeighted(img_bgr, 0.5, net_colors, 0.5, 0))
 
     known = labels != IGNORE
     agree = (guess[known] == labels[known]).mean()
     if step % 16 == 0:
         if robot_level:
-            print(f'network agrees with depth answer: {100 * agree:.1f}%')
+            print(f'network agrees with depth answer: {100 * agree:.1f}%   ({net_ms:.0f} ms per guess)')
         else:
             print('robot tipped: depth answer not trustworthy, skipping this check')
 
@@ -126,9 +135,10 @@ while robot.step(TIME_STEP) != -1:
     colors[labels == IGNORE] = (128, 128, 128)
 
 
-    cv2.imshow('floor/wall', cv2.addWeighted(img_bgr, 0.5, colors, 0.5, 0))
+    show('floor/wall', cv2.addWeighted(img_bgr, 0.5, colors, 0.5, 0))
 
-    cv2.waitKey(1)
+    if not BATCH:
+        cv2.waitKey(1)
 
     middle = labels[:, width // 3 : 2 * width // 3]
     middle_depth = depth[:, width // 3 : 2 * width // 3]
@@ -157,4 +167,7 @@ while robot.step(TIME_STEP) != -1:
         pairs_saved += 1
         if pairs_saved == MAX_PAIRS:
             print('done: saved', MAX_PAIRS, 'pairs')
+            if BATCH:
+                robot.simulationQuit(0)
+                break
 
