@@ -10,24 +10,38 @@ import torch.nn as nn
 
 
 #Load the pairs
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'learn_data', 'learn_01')
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'learn_data')
+HELD_OUT = ['learn_02']   # the unseen test world: never train on it, never collect training data in it
 SIZE = (128, 96)          # train on half-size pictures: 4x fewer pixels, much faster
 
-pictures, answers = [], []
-for rgb_path in sorted(glob.glob(os.path.join(DATA_DIR, 'rgb', '*.png'))):
-    label_path = rgb_path.replace('rgb', 'label')
-    img = cv2.resize(cv2.imread(rgb_path), SIZE, interpolation=cv2.INTER_AREA)
-    lab = cv2.resize(cv2.imread(label_path, cv2.IMREAD_UNCHANGED), SIZE, interpolation=cv2.INTER_NEAREST)
-    pictures.append(img)
-    answers.append(lab)
+train_pictures, train_answers, val_pictures, val_answers = [], [], [], []
+for folder in sorted(glob.glob(os.path.join(DATA_DIR, 'learn_*'))):
+    name = os.path.basename(folder)
+    if not os.path.isdir(folder):
+        continue
+    if name in HELD_OUT:
+        print(name + ': skipped (held-out test world)')
+        continue
+    pictures, answers = [], []
+    for rgb_path in sorted(glob.glob(os.path.join(folder, 'rgb', '*.png'))):
+        label_path = os.path.join(folder, 'label', os.path.basename(rgb_path))
+        img = cv2.resize(cv2.imread(rgb_path), SIZE, interpolation=cv2.INTER_AREA)
+        lab = cv2.resize(cv2.imread(label_path, cv2.IMREAD_UNCHANGED), SIZE, interpolation=cv2.INTER_NEAREST)
+        pictures.append(img)
+        answers.append(lab)
+    print(name + ':', len(pictures), 'pairs')
+    # last 20% of each world is its check set
+    n_train = int(0.8 * len(pictures))
+    train_pictures += pictures[:n_train]
+    train_answers += answers[:n_train]
+    val_pictures += pictures[n_train:]
+    val_answers += answers[n_train:]
 
-x = torch.tensor(np.array(pictures), dtype=torch.float32).permute(0, 3, 1, 2) / 255.0
-y = torch.tensor(np.array(answers), dtype=torch.long)
-print('pictures:', tuple(x.shape), ' answers:', tuple(y.shape))
-
-n_train = int(0.8 * len(x))
-x_train, y_train = x[:n_train], y[:n_train]
-x_val, y_val = x[n_train:], y[n_train:]
+x_train = torch.tensor(np.array(train_pictures), dtype=torch.float32).permute(0, 3, 1, 2) / 255.0
+y_train = torch.tensor(np.array(train_answers), dtype=torch.long)
+x_val = torch.tensor(np.array(val_pictures), dtype=torch.float32).permute(0, 3, 1, 2) / 255.0
+y_val = torch.tensor(np.array(val_answers), dtype=torch.long)
+print('pictures:', tuple(x_train.shape), ' answers:', tuple(y_train.shape))
 print('train:', len(x_train), ' check:', len(x_val))
 
 
@@ -79,7 +93,7 @@ for epoch in range(EPOCHS):
 
 #save and look
 
-torch.save(model.state_dict(), os.path.join(DATA_DIR, '..', 'floor_wall_model.pt'))
+torch.save(model.state_dict(), os.path.join(DATA_DIR, 'floor_wall_model.pt'))
 
 colors = np.array([(0, 200, 0), (0, 0, 220)], dtype=np.uint8)   # floor green, wall red
 rows = []
@@ -88,6 +102,6 @@ for k in [0, 25, 50, 75]:
     answer = colors[np.minimum(y_val[k].numpy(), 1)]
     guess = colors[pred_val[k].numpy()]
     rows.append(np.hstack([picture, answer, guess]))
-cv2.imwrite(os.path.join(DATA_DIR, '..', 'check_predictions.png'),
+cv2.imwrite(os.path.join(DATA_DIR, 'check_predictions.png'),
             cv2.resize(np.vstack(rows), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))
 print('saved the model and check_predictions.png in learn_data')
