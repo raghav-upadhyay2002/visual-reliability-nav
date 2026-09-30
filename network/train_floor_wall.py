@@ -14,6 +14,8 @@ from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 #Load the pairs
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'learn_data')
 HELD_OUT = ['learn_02']   # the unseen test world: never train on it, never collect training data in it
+SKIP = os.environ.get('TRAIN_SKIP', '').split(',')                       # worlds to leave out completely
+MODEL_NAME = os.environ.get('MODEL_NAME', 'floor_wall_mobilenet.pt')     # file name to save the network as
 SIZE = (128, 96)          # train on half-size pictures: 4x fewer pixels, much faster
 
 train_pictures, train_answers, val_pictures, val_answers = [], [], [], []
@@ -21,6 +23,9 @@ test_pictures, test_answers = [], []
 for folder in sorted(glob.glob(os.path.join(DATA_DIR, 'learn_*'))):
     name = os.path.basename(folder)
     if not os.path.isdir(folder):
+        continue
+    if name in SKIP:
+        print(name + ': skipped')
         continue
     pictures, answers = [], []
     for rgb_path in sorted(glob.glob(os.path.join(folder, 'rgb', '*.png'))):
@@ -111,7 +116,7 @@ pred_test = predict(x_test)
 floor_as_wall = (pred_test[y_test == 0] == 1).float().mean().item()
 print(f'TEST on {HELD_OUT}: accuracy {100 * accuracy(pred_test, y_test):.1f}%   floor called wall {100 * floor_as_wall:.1f}%')
 
-torch.save(model.state_dict(), os.path.join(DATA_DIR, 'floor_wall_mobilenet.pt'))
+torch.save(model.state_dict(), os.path.join(DATA_DIR, MODEL_NAME))
 colors = np.array([(0, 200, 0), (0, 0, 220)], dtype=np.uint8)
 rows = []
 for k in [0, 50, 100, 150]:
@@ -121,4 +126,4 @@ for k in [0, 50, 100, 150]:
     rows.append(np.hstack([picture, answer, guess]))
 cv2.imwrite(os.path.join(DATA_DIR, 'check_predictions_learn02.png'),
             cv2.resize(np.vstack(rows), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))
-print('saved floor_wall_mobilenet.pt and check_predictions_learn02.png in learn_data')
+print('saved', MODEL_NAME, 'and check_predictions_learn02.png in learn_data')
