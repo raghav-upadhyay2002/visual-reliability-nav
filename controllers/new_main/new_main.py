@@ -1,5 +1,6 @@
 from controller import Robot
 import numpy as np
+import random
 import os
 import cv2
 
@@ -18,7 +19,14 @@ depth_sensor= robot.getDevice('depth_front')
 depth_sensor.enable(TIME_STEP)
 print('depth size:', depth_sensor.getWidth(), 'x', depth_sensor.getHeight(),
       ' max range:', depth_sensor.getMaxRange(), 'm')   
-CAM_HEIGHT= 0.028
+
+MAX_SPEED= 6.0
+left_motor= robot.getDevice('left wheel motor')
+right_motor= robot.getDevice("right wheel motor")
+left_motor.setPosition(float('inf'))
+right_motor.setPosition(float('inf'))
+
+CAM_HEIGHT= 0.0279
 CAM_PITCH= 0.3
 FLOOR, WALL, IGNORE= 0,1, 255
 
@@ -29,7 +37,27 @@ down= np.sin(CAM_PITCH) + np.cos(CAM_PITCH)*rows/f
 floor_depth= np.where(down>0, CAM_HEIGHT/down, np.inf)
 max_range= depth_sensor.getMaxRange()
 
+
+FORWARD_SPEED = 0.5 * MAX_SPEED
+TURN_SPEED = 0.3 * MAX_SPEED
+WALL_TOO_CLOSE = 0.08
+turn_steps_left = 0
+turn_direction = 1
+
+
+
+SAVE_EVERY = 8
+MAX_PAIRS = 500
+world_name = os.path.splitext(os.path.basename(robot.getWorldPath()))[0]
+data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'learn_data', world_name)
+os.makedirs(os.path.join(data_dir, 'rgb'), exist_ok=True)
+os.makedirs(os.path.join(data_dir, 'label'), exist_ok=True)
+print('saving pairs to:', os.path.abspath(data_dir))
+step = 0
+pairs_saved = 0
+
 while robot.step(TIME_STEP) != -1:
+    step+=1
     raw= camera.getImage()
     img= np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
     img_bgr= cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
@@ -41,7 +69,8 @@ while robot.step(TIME_STEP) != -1:
     cv2.imshow('depth', depth_view)
 
     ratio = depth[150:, :] / floor_depth[150:, None]
-    print("floor check (should be about 1.00):", round(float(np.median(ratio)), 3))
+
+
 
     valid = np.isfinite(depth) & (depth < 0.999 * max_range)
     is_wall = depth < 0.98 * floor_depth[:, None]
@@ -57,5 +86,33 @@ while robot.step(TIME_STEP) != -1:
 
     cv2.waitKey(1)
 
+    middle = labels[:, width // 3 : 2 * width // 3]
+    middle_depth = depth[:, width // 3 : 2 * width // 3]
+    wall_pixels = middle == WALL
+    if wall_pixels.any():
+        nearest_wall = middle_depth[wall_pixels].min()
+    else:
+        nearest_wall = float('inf')
 
+    if turn_steps_left == 0 and (nearest_wall < WALL_TOO_CLOSE or random.random() < 0.02):
+        turn_direction = random.choice([1, -1])
+        turn_steps_left = random.randint(5, 25)
+
+    if turn_steps_left > 0:
+        left_motor.setVelocity(-turn_direction * TURN_SPEED)
+        right_motor.setVelocity(turn_direction * TURN_SPEED)
+        turn_steps_left -= 1
+    else:
+        left_motor.setVelocity(FORWARD_SPEED)
+        right_motor.setVelocity(FORWARD_SPEED)
+
+    bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
+    robot_level = 0.995 < bottom_ratio < 1.005
+    if step > 20 and robot_level and step % SAVE_EVERY == 0 and pairs_saved < MAX_PAIRS:
+        name = f"{pairs_saved:06d}.png"
+        cv2.imwrite(os.path.join(data_dir, 'rgb', name), img_bgr)
+        cv2.imwrite(os.path.join(data_dir, 'label', name), labels)
+        pairs_saved += 1
+        if pairs_saved == MAX_PAIRS:
+            print('done: saved', MAX_PAIRS, 'pairs')
 
