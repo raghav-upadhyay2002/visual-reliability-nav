@@ -13,6 +13,8 @@ import math
 from camera_scan import camera_scan, draw_scan
 from run_log import RunLog
 from odometry import Odometry
+from occupancy_map import OccupancyMap
+from run_log import distance_to_walls
 
 robot = Supervisor()
 TIME_STEP = 64
@@ -121,6 +123,7 @@ left_sensor.enable(TIME_STEP)
 right_sensor.enable(TIME_STEP)
 odo_cmd = Odometry()          # estimate A: from the speeds we commanded
 odo_enc = Odometry()          # estimate B: from the wheel encoders
+occ_map = OccupancyMap()
 prev_enc = None
 prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
@@ -186,6 +189,8 @@ while robot.step(TIME_STEP) != -1:
     vision_wall = np.percentile(column_dist, 10, method='lower')
 
     scan_angle, scan_dist, scan_hit = camera_scan(guess, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+    occ_map.add_scan(odo_cmd.x, odo_cmd.y, odo_cmd.heading, scan_angle, scan_dist, scan_hit)
+    show('map', occ_map.draw(odo_cmd.x, odo_cmd.y, odo_cmd.heading))
     show('camera scan', draw_scan(scan_angle, scan_dist, scan_hit))
 
     # 4. steering (camera only, unless LEARN_STEER=depth)
@@ -298,6 +303,16 @@ while robot.step(TIME_STEP) != -1:
             err_deg = math.degrees(wrap(o.heading - true_h))
             best_base = o.b * o.turned / true_turned if true_turned > 0 else float('nan')
             print(f'{name}  error {err_cm:5.1f} cm  {err_deg:+6.1f} deg   (wheel base that would fit: {1000 * best_base:.1f} mm)')
+    if step % 64 == 0 and run_log:
+        walls = occ_map.wall_points()
+        if len(walls):
+            sx, sy, sh = start
+            wx = sx + walls[:, 0] * math.cos(sh) - walls[:, 1] * math.sin(sh)
+            wy = sy + walls[:, 0] * math.sin(sh) + walls[:, 1] * math.cos(sh)
+            off = distance_to_walls(np.stack([wx, wy], axis=1), run_log.boxes, run_log.arena)
+            print(f'map: {occ_map.known_area():.2f} m2 known, {len(walls)} wall squares, '
+                  f'{100 * np.mean(off <= 0.03):.0f}% within 3 cm of a real wall '
+                  f'(median {100 * np.median(off):.1f} cm)')
 
     if not BATCH:
         cv2.waitKey(1)
