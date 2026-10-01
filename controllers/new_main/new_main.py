@@ -9,6 +9,7 @@ from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 from torchvision.models import MobileNet_V3_Large_Weights
 from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 import time
+from camera_scan import camera_scan, draw_scan
 
 robot = Supervisor()
 TIME_STEP = 64
@@ -130,6 +131,9 @@ while robot.step(TIME_STEP) != -1:
     column_dist[has_wall] = floor_depth[lowest_wall_row[has_wall]]
     vision_wall = np.percentile(column_dist, 10, method='lower')
 
+    scan_angle, scan_dist, scan_hit = camera_scan(guess, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+    show('camera scan', draw_scan(scan_angle, scan_dist, scan_hit))
+
     # 4. steering (camera only, unless LEARN_STEER=depth)
     too_close = nearest_wall < WALL_TOO_CLOSE if STEER_WITH_DEPTH else vision_wall < VISION_TOO_CLOSE
     if turn_steps_left == 0 and (too_close or random.random() < 0.02):
@@ -158,6 +162,11 @@ while robot.step(TIME_STEP) != -1:
         labels[valid & is_wall] = WALL
         bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
         robot_level = 0.995 < bottom_ratio < 1.005
+        teacher_angle, teacher_dist, teacher_hit = camera_scan(labels, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+        both = scan_hit & teacher_hit
+        if step % 16 == 0 and robot_level and both.any():
+            err = np.abs(scan_dist[both] - teacher_dist[both])
+            print(f'scan vs depth: median error {100 * np.median(err):.1f} cm over {both.sum()} directions')
 
         known = labels != IGNORE
         agree = (guess[known] == labels[known]).mean()
