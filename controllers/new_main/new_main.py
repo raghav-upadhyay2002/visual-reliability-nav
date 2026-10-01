@@ -10,6 +10,7 @@ from torchvision.models import MobileNet_V3_Large_Weights
 from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 import time
 from camera_scan import camera_scan, draw_scan
+from run_log import RunLog
 
 robot = Supervisor()
 TIME_STEP = 64
@@ -69,6 +70,9 @@ BATCH = os.environ.get('LEARN_BATCH') == '1'
 STEER_WITH_DEPTH = os.environ.get('LEARN_STEER') == 'depth' and HAS_DEPTH
 if STEER_WITH_DEPTH:
     print('steering by the depth sensor (LEARN_STEER=depth)')
+#   LEARN_LOG        '1' / '0' writes / skips the run log in controllers/new_main/logs (for analysis only;
+#                    default: on, but off in batch runs)
+LOGGING = os.environ.get('LEARN_LOG', '0' if BATCH else '1') == '1'
 
 
 def show(name, image):
@@ -95,10 +99,27 @@ STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 NET_SIZE = (128, 96)
 print('network loaded from', os.path.abspath(model_path))
 
+run_log = None
+if LOGGING:
+    try:
+        run_log = RunLog(robot, world_name, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs'), dict(
+            steering='depth' if STEER_WITH_DEPTH else 'camera', has_depth=HAS_DEPTH,
+            vision_too_close_m=VISION_TOO_CLOSE, wall_too_close_m=WALL_TOO_CLOSE,
+            forward_speed=FORWARD_SPEED, turn_speed=TURN_SPEED, time_step_ms=TIME_STEP,
+            model=model_path, model_bytes=os.path.getsize(model_path),
+            model_modified=time.ctime(os.path.getmtime(model_path)),
+            max_pairs=MAX_PAIRS, batch=BATCH, camera_height_m=CAM_HEIGHT, camera_pitch_rad=CAM_PITCH,
+            camera_size=[width, height], camera_fov=camera.getFov()))
+    except Exception as err:
+        print('run log disabled:', err)
+
 
 
 while robot.step(TIME_STEP) != -1:
     step += 1
+    turn_reason = ''
+    teacher = None
+    agree = robot_level = bottom_ratio = scan_vs_depth_cm = None   # only set when there is a depth sensor
 
     # 1. camera picture
     raw = camera.getImage()
@@ -139,14 +160,15 @@ while robot.step(TIME_STEP) != -1:
     if turn_steps_left == 0 and (too_close or random.random() < 0.02):
         turn_direction = random.choice([1, -1])
         turn_steps_left = random.randint(5, 25)
+        turn_reason = 'wall' if too_close else 'random'
 
     if turn_steps_left > 0:
-        left_motor.setVelocity(-turn_direction * TURN_SPEED)
-        right_motor.setVelocity(turn_direction * TURN_SPEED)
+        left_cmd, right_cmd = -turn_direction * TURN_SPEED, turn_direction * TURN_SPEED
         turn_steps_left -= 1
     else:
-        left_motor.setVelocity(FORWARD_SPEED)
-        right_motor.setVelocity(FORWARD_SPEED)
+        left_cmd = right_cmd = FORWARD_SPEED
+    left_motor.setVelocity(left_cmd)
+    right_motor.setVelocity(right_cmd)
 
     # 5. checking against depth (only in worlds that have the depth sensor)
     if HAS_DEPTH:
@@ -162,11 +184,13 @@ while robot.step(TIME_STEP) != -1:
         labels[valid & is_wall] = WALL
         bottom_ratio = np.median(depth[175:, :] / floor_depth[175:, None])
         robot_level = 0.995 < bottom_ratio < 1.005
-        teacher_angle, teacher_dist, teacher_hit = camera_scan(labels, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+        teacher = camera_scan(labels, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+        teacher_angle, teacher_dist, teacher_hit = teacher
         both = scan_hit & teacher_hit
-        if step % 16 == 0 and robot_level and both.any():
-            err = np.abs(scan_dist[both] - teacher_dist[both])
-            print(f'scan vs depth: median error {100 * np.median(err):.1f} cm over {both.sum()} directions')
+        if robot_level and both.any():
+            scan_vs_depth_cm = 100 * np.median(np.abs(scan_dist[both] - teacher_dist[both]))
+            if step % 16 == 0:
+                print(f'scan vs depth: median error {scan_vs_depth_cm:.1f} cm over {both.sum()} directions')
 
         known = labels != IGNORE
         agree = (guess[known] == labels[known]).mean()
@@ -206,5 +230,23 @@ while robot.step(TIME_STEP) != -1:
     elif step % 16 == 0:
         print(f'wall ahead (vision only): {vision_wall:.3f} m   ({net_ms:.0f} ms per guess)')
 
+    # 6. run log (analysis only; records what happened on this step, changes nothing)
+    if run_log:
+        run_log.step(dict(
+            step=step, sim_time=robot.getTime(),
+            action='turn' if left_cmd != right_cmd else 'forward',
+            turn_dir=turn_direction if left_cmd != right_cmd else 0, turn_steps_left=turn_steps_left,
+            turn_reason=turn_reason, steer='depth' if STEER_WITH_DEPTH else 'camera',
+            left_cmd=left_cmd, right_cmd=right_cmd,
+            vision_wall_m=vision_wall, depth_wall_m=nearest_wall if HAS_DEPTH else None, too_close=too_close,
+            scan_vs_depth_cm=scan_vs_depth_cm,
+            net_agree_pct=100 * agree if agree is not None and robot_level else None, robot_level=robot_level,
+            bottom_ratio=bottom_ratio, net_ms=net_ms, pairs_saved=pairs_saved,
+        ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
+        show('maze map', run_log.live_image())
+
     if not BATCH:
         cv2.waitKey(1)
+
+if run_log:
+    run_log.close()
