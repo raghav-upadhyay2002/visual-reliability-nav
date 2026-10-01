@@ -122,6 +122,7 @@ right_sensor.enable(TIME_STEP)
 odo_cmd = Odometry()          # estimate A: from the speeds we commanded
 odo_enc = Odometry()          # estimate B: from the wheel encoders
 prev_enc = None
+prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
 
 # truth, for checking only (never used for driving)
@@ -153,6 +154,10 @@ while robot.step(TIME_STEP) != -1:
     raw = camera.getImage()
     img = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
     img_bgr = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+    gray_small = cv2.cvtColor(cv2.resize(img_bgr, (64, 48), interpolation=cv2.INTER_AREA),
+                              cv2.COLOR_BGR2GRAY).astype(np.float32)
+    image_change = None if prev_gray is None else float(np.abs(gray_small - prev_gray).mean())
+    prev_gray = gray_small
     show('camera', img_bgr)
 
     # 2. network guess: floor or wall for every pixel (camera only)
@@ -269,7 +274,9 @@ while robot.step(TIME_STEP) != -1:
             vision_wall_m=vision_wall, depth_wall_m=nearest_wall if HAS_DEPTH else None, too_close=too_close,
             scan_vs_depth_cm=scan_vs_depth_cm,
             net_agree_pct=100 * agree if agree is not None and robot_level else None, robot_level=robot_level,
-            bottom_ratio=bottom_ratio, net_ms=net_ms, pairs_saved=pairs_saved,
+            bottom_ratio=bottom_ratio, net_ms=net_ms,
+            image_change=image_change,
+            pairs_saved=pairs_saved,
         ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
         show('maze map', run_log.live_image())
 
