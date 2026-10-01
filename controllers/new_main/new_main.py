@@ -9,8 +9,10 @@ from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 from torchvision.models import MobileNet_V3_Large_Weights
 from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 import time
+import math
 from camera_scan import camera_scan, draw_scan
 from run_log import RunLog
+from odometry import Odometry
 
 robot = Supervisor()
 TIME_STEP = 64
@@ -113,6 +115,24 @@ if LOGGING:
     except Exception as err:
         print('run log disabled:', err)
 
+left_sensor = robot.getDevice('left wheel sensor')
+right_sensor = robot.getDevice('right wheel sensor')
+left_sensor.enable(TIME_STEP)
+right_sensor.enable(TIME_STEP)
+odo_cmd = Odometry()          # estimate A: from the speeds we commanded
+odo_enc = Odometry()          # estimate B: from the wheel encoders
+prev_enc = None
+left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
+
+# truth, for checking only (never used for driving)
+self_node = robot.getSelf()
+start = None
+true_turned = 0.0
+prev_true_heading = None
+
+
+def wrap(angle):
+    return math.atan2(math.sin(angle), math.cos(angle))
 
 
 while robot.step(TIME_STEP) != -1:
@@ -120,6 +140,14 @@ while robot.step(TIME_STEP) != -1:
     turn_reason = ''
     teacher = None
     agree = robot_level = bottom_ratio = scan_vs_depth_cm = None   # only set when there is a depth sensor
+
+    # 0. dead reckoning: how did we move during the last 64 ms? (wheels only)
+    dt = TIME_STEP / 1000
+    odo_cmd.move(left_cmd * dt, right_cmd * dt)
+    enc = (left_sensor.getValue(), right_sensor.getValue())
+    if prev_enc is not None:
+        odo_enc.move(enc[0] - prev_enc[0], enc[1] - prev_enc[1])
+    prev_enc = enc
 
     # 1. camera picture
     raw = camera.getImage()
@@ -244,6 +272,25 @@ while robot.step(TIME_STEP) != -1:
             bottom_ratio=bottom_ratio, net_ms=net_ms, pairs_saved=pairs_saved,
         ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
         show('maze map', run_log.live_image())
+
+    # 7. check dead reckoning against the true pose (analysis only)
+    pos, ori = self_node.getPosition(), self_node.getOrientation()
+    true_heading = math.atan2(ori[3], ori[0])
+    if start is None:
+        start = (pos[0], pos[1], true_heading)
+    dx, dy = pos[0] - start[0], pos[1] - start[1]
+    true_x = dx * math.cos(start[2]) + dy * math.sin(start[2])
+    true_y = -dx * math.sin(start[2]) + dy * math.cos(start[2])
+    true_h = wrap(true_heading - start[2])
+    if prev_true_heading is not None:
+        true_turned += abs(wrap(true_heading - prev_true_heading))
+    prev_true_heading = true_heading
+    if step % 32 == 0:
+        for name, o in (('commanded', odo_cmd), ('encoders ', odo_enc)):
+            err_cm = 100 * math.hypot(o.x - true_x, o.y - true_y)
+            err_deg = math.degrees(wrap(o.heading - true_h))
+            best_base = o.b * o.turned / true_turned if true_turned > 0 else float('nan')
+            print(f'{name}  error {err_cm:5.1f} cm  {err_deg:+6.1f} deg   (wheel base that would fit: {1000 * best_base:.1f} mm)')
 
     if not BATCH:
         cv2.waitKey(1)
