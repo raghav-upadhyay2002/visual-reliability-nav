@@ -5,7 +5,7 @@ x forward at the start, y to the left, heading counter-clockwise."""
 import math
 
 WHEEL_RADIUS = 0.02   # m, from protos/E-puck.proto
-WHEEL_BASE = 0.052    # m, distance between the wheels; Step 9c-3 calibrates this
+WHEEL_BASE = 0.0566   # m, effective wheel spacing, calibrated in 9c-2 (the model's 52 mm overcounts turning by ~9%)
 
 
 class Odometry:
