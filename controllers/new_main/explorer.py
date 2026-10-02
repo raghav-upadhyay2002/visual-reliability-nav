@@ -138,3 +138,24 @@ def draw_path(img, path, x, y, view=2.0):
         cv2.line(img, a, b, (255, 120, 0), 2)
     cv2.circle(img, pts[-1], 6, (0, 180, 0), -1)
     return img
+
+
+def line_is_clear(occ, x0, y0, x1, y1, end_gap=0.0, clearance=0.045, threshold=1.0):
+    """True if no map square that is surely wall (log-odds > threshold) lies within `clearance` of the
+    straight line from (x0, y0) towards (x1, y1), stopping `end_gap` before (x1, y1)."""
+    length = math.hypot(x1 - x0, y1 - y0)
+    if length <= end_gap:
+        return True
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    ex, ey = x0 + ux * (length - end_gap), y0 + uy * (length - end_gap)
+    r0, c0 = occ.cell(min(x0, ex) - clearance, min(y0, ey) - clearance)
+    r1, c1 = occ.cell(max(x0, ex) + clearance, max(y0, ey) + clearance)
+    r0, c0, r1, c1 = max(r0, 0), max(c0, 0), min(r1 + 1, occ.n), min(c1 + 1, occ.n)
+    rows, cols = np.nonzero(occ.logodds[r0:r1, c0:c1] > threshold)
+    if len(rows) == 0:
+        return True
+    wx = (cols + c0 - occ.n // 2 + 0.5) * CELL
+    wy = (rows + r0 - occ.n // 2 + 0.5) * CELL
+    t = np.clip((wx - x0) * ux + (wy - y0) * uy, 0.0, length - end_gap)
+    gap = np.hypot(wx - (x0 + t * ux), wy - (y0 + t * uy))
+    return bool(gap.min() >= clearance)

@@ -54,8 +54,10 @@ COLUMNS = [
     'net_agree_pct', 'robot_level', 'bottom_ratio', 'net_ms', 'image_change', 'pairs_saved',
     'nav_state', 'odo_x', 'odo_y', 'odo_heading_rad', 'odo_err_cm', 'odo_err_deg',
     'map_known_m2', 'map_wall_ok_pct', 'plan_points',
-    'ball_seen', 'ball_pixels', 'ball_est_m', 'ball_true_m',
+    'ball_seen', 'ball_pixels', 'ball_est_m', 'ball_true_m', 'ball_radius_m', 'ball_method',
+    'trial_dist_m', 'trial_clearance_m',
 ]
+PRECISE = {'ball_est_m', 'ball_true_m', 'ball_radius_m', 'trial_dist_m', 'trial_clearance_m'}   # 5 decimals
 EVENT_COLUMNS = ['sim_time_s', 'step', 'kind', 'x', 'y', 'heading_rad', 'vision_wall_m', 'depth_wall_m',
                  'true_wall_m', 'picture']
 
@@ -99,8 +101,13 @@ README = """steps.csv, one row per simulation step (a step is 64 ms of sim time)
   plan_points                      length of the current planned path in 4 cm squares (0 = no path)
   ball_seen, ball_pixels           1 if the camera sees the red target ball on this step, and its size in pixels
   ball_est_m                       the robot's own estimate of the distance robot centre -> ball centre
-  ball_true_m                      true distance robot centre -> ball centre (analysis only; < 0.10 m = success,
-                                   the same rule as maze_nav)
+  ball_true_m                      true distance robot centre -> ball centre, where the ball is now (analysis only)
+  ball_radius_m                    ball radius the robot has measured so far from the camera (empty = not yet)
+  ball_method                      how this picture's ball distance was measured: outline (circle fit),
+                                   lowest point (close up / cut off), blob size (tiny and far)
+  trial_dist_m, trial_clearance_m  timed trials only, the maze_nav scoring numbers (trial_judge.py): distance
+                                   robot centre -> the ball's STARTING position (< 0.10 m = success) and
+                                   robot centre -> nearest wall surface (< 0.04 m = collision)
 Empty cells mean "not available on this step".
 """
 
@@ -182,7 +189,8 @@ class RunLog:
         self.boxes = collect_wall_boxes(robot)
         self.ball_node = robot.getFromDef('TARGET_BALL')
         self.ball_true = None
-        self.outcome = None                         # set by new_main: 'success', 'robot stopped at ball', 'time limit'
+        self.outcome = None                         # set by new_main (timed trials): 'success', 'collided', 'timeout'
+        self.outcome_time = None
         self.grid, self.cell = int(meta.get('grid_size', 0)), float(meta.get('cell_size', 0.0))
         self.arena = self.grid * self.cell if self.grid and self.cell else 3.0
         self.world_name = world_name
@@ -330,7 +338,8 @@ class RunLog:
                    scan_min_m=sector['min'], scan_min_angle_deg=sector['angle'], scan_left_min_m=sector['left'],
                    scan_center_min_m=sector['center'], scan_right_min_m=sector['right'],
                    scan_vs_truth_cm=scan_truth_cm, ball_true_m=ball_true)
-        self.steps_csv.writerow([_cell(row.get(c)) for c in COLUMNS])
+        self.steps_csv.writerow([f'{row[c]:.5f}' if c in PRECISE and isinstance(row.get(c), float) else _cell(row.get(c))
+                                 for c in COLUMNS])
 
         # running totals
         s = self.stats
@@ -439,7 +448,7 @@ class RunLog:
             net_agree_pct_mean=float(np.mean(self.agree)) if self.agree else None,
             net_ms_mean=s['net_ms_sum'] / n, log_ms_per_step=s['log_ms_sum'] / n,
             event_pictures=dict(self.event_counts),
-            outcome=self.outcome, ball_true_end_m=self.ball_true)
+            outcome=self.outcome, outcome_time_s=self.outcome_time, ball_true_end_m=self.ball_true)
 
     def snapshot(self):
         sm = self.summary()

@@ -55,6 +55,27 @@ def fmt(v, spec='.1f', none='-'):
     return none if v is None else format(v, spec)
 
 
+def no_progress_stretches(rows, t, radius=0.25, min_s=30.0):
+    """(start, end) sim times where the robot stayed inside a circle of `radius` m for at least min_s
+    seconds although it was not parked ('at ball', 'explored', 'settle')"""
+    xy = [(num(r, 'x'), num(r, 'y')) for r in rows]
+    parked = [r.get('nav_state') in ('at ball', 'explored', 'settle') for r in rows]
+    out, i, n = [], 0, len(rows)
+    while i < n:
+        j = i
+        while j + 1 < n and math.dist(xy[i], xy[j + 1]) <= radius:
+            j += 1
+        if t[j] - t[i] >= min_s and not all(parked[i:j + 1]):
+            if out and t[i] <= out[-1][1]:
+                out[-1] = (out[-1][0], t[j])
+            else:
+                out.append((t[i], t[j]))
+            i = j + 1
+        else:
+            i += max(1, (j - i) // 4)
+    return out
+
+
 def analyse(folder):
     rows = list(csv.DictReader(open(os.path.join(folder, 'steps.csv'))))
     if not rows:
@@ -106,25 +127,37 @@ def analyse(folder):
     still = [(num(r, 'lin_speed_mps') or 0) < 0.005 and abs(num(r, 'ang_speed_radps') or 0) < 0.1 for r in rows]
     stuck = episodes([m and s for m, s in zip(moving_cmd, still)], t, 3.0)
     long_wall = episodes([r.get('nav_state') in ('wall', 'back up') for r in rows], t, 3.0)
+    no_progress = no_progress_stretches(rows, t)
     out.append(f"stuck   : wheels on but robot not moving for 3+ s: {len(stuck)}" +
                (f" ({', '.join(f'{a:.0f}-{b:.0f} s' for a, b in stuck[:5])})" if stuck else '') +
                f";  'wall'/'back up' stretches of 3+ s: {len(long_wall)}" +
                (f" ({', '.join(f'{a:.0f}-{b:.0f} s' for a, b in long_wall[:5])})" if long_wall else ''))
+    out.append(f"          NO PROGRESS (moving but staying inside a 25 cm circle for 30+ s): {len(no_progress)}" +
+               (f" ({', '.join(f'{a:.0f}-{b:.0f} s' for a, b in no_progress[:5])})" if no_progress else ''))
 
     # the target ball
     seen = next((num(r, 'sim_time_s') for r in rows if r.get('ball_seen') == '1'), None)
     summary = {}
     if os.path.exists(os.path.join(folder, 'summary.json')):
         summary = json.load(open(os.path.join(folder, 'summary.json')))
-    reached = next((num(r, 'sim_time_s') for r in rows if (num(r, 'ball_true_m') or 9) < 0.10), None)
+    scored = any(num(r, 'trial_dist_m') is not None for r in rows)
+    key = 'trial_dist_m' if scored else 'ball_true_m'     # maze_nav rule: distance to the ball's START position
+    reached = next((num(r, 'sim_time_s') for r in rows if (num(r, key) or 9) < 0.10), None)
     if reached is None and summary.get('outcome') == 'success':     # ended on the success step itself
-        reached = end
+        reached = summary.get('outcome_time_s') or end
     closest = min((num(r, 'ball_true_m') for r in rows if num(r, 'ball_true_m') is not None), default=None)
     at_ball = next((num(r, 'sim_time_s') for r in rows if r.get('nav_state') == 'at ball'), None)
     if closest is not None:
         out.append(f"ball    : first seen at {fmt(seen, '.0f', 'never')} s;  robot stopped 'at ball' at {fmt(at_ball, '.0f', 'never')} s;  "
                    f"SUCCESS (true distance < 10 cm) at {fmt(reached, '.0f', 'never')} s;  closest {100 * closest:.1f} cm;  "
-                   f"final {100 * num(rows[-1], 'ball_true_m'):.1f} cm;  run ended by: {summary.get('outcome') or '?'}")
+                   f"final {100 * num(rows[-1], 'ball_true_m'):.1f} cm;  "
+                   f"TRIAL OUTCOME: {summary.get('outcome') or '-'}" +
+                   (f" at {summary['outcome_time_s']:.0f} s" if summary.get('outcome_time_s') else ''))
+        radius = [num(r, 'ball_radius_m') for r in rows if num(r, 'ball_radius_m') is not None]
+        methods = Counter(r.get('ball_method') for r in rows if r.get('ball_method'))
+        out.append(f"          ball radius measured by the camera: " +
+                   (f"{100 * radius[-1]:.2f} cm" if radius else 'not yet') +
+                   ";  distance method: " + ', '.join(f"{k} {v}" for k, v in methods.most_common()))
         # how good is the robot's own ball distance while the ball is in view (bucketed by true distance)
         pairs = [(num(r, 'ball_true_m'), num(r, 'ball_est_m')) for r in rows
                  if r.get('ball_seen') == '1' and num(r, 'ball_est_m') is not None and num(r, 'ball_true_m') is not None]

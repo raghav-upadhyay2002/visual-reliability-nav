@@ -14,8 +14,9 @@ from camera_scan import camera_scan, draw_scan, wall_floor_boundary
 from run_log import RunLog
 from odometry import Odometry
 from occupancy_map import OccupancyMap, CELL as occ_map_cell
-from explorer import plan_to_frontier, plan_to_point, follow_path, draw_path, plan_cells_near
-from ball import find_ball
+from explorer import plan_to_frontier, plan_to_point, follow_path, draw_path, plan_cells_near, line_is_clear
+from ball import find_ball, BallSize, DEFAULT_RADIUS
+from trial_judge import TrialJudge
 from run_log import distance_to_walls
 
 robot = Supervisor()
@@ -67,13 +68,18 @@ SETTLE_STEPS = 10           # first ~0.6 s: stand still -- the robot is still se
 MAX_WHEEL_CHANGE = 1.5      # rad/s per step: change wheel speeds gradually, so the robot doesn't rock (rocking fakes walls)
 BLOCKED_STEPS = 30          # ~2 s of "wall too close" without getting free -> back up a little
 BACKUP_STEPS = 10           # ~0.6 s of backing up
-TARGET_RADIUS = 0.10        # m: the trial counts as a success inside this distance (same as maze_nav, scoring only)
-MAX_SIM_TIME = float(os.environ.get('NAV_MAX_TIME', '0'))   # stop after this many seconds of sim time (0 = never)
-END_ON_SUCCESS = os.environ.get('NAV_END_ON_SUCCESS', '1') == '1'   # timed runs: end when the trial is a success
-BALL_STOP = 0.093           # m: stop when the ball centre is estimated this close to the robot centre (success is < 0.10)
-BALL_SERVO = 0.35           # m: closer than this and the ball is in view -> steer straight at it
-BALL_FILLS_VIEW = 12000      # red pixels: no distance from the picture, ball cut off and this big -> at the ball
+MAX_SIM_TIME = float(os.environ.get('NAV_MAX_TIME', '0'))   # timed trial: sim-time limit (0 = run freely)
+# timed trials end like maze_nav (collision / success / timeout, see trial_judge.py); NAV_END_TRIAL=0 keeps the
+# robot running after a success or collision (the first outcome is still recorded). Old name: NAV_END_ON_SUCCESS
+END_TRIAL = os.environ.get('NAV_END_TRIAL', os.environ.get('NAV_END_ON_SUCCESS', '1')) == '1'
+SPAWN_SEED = os.environ.get('MAZE_NAV_SPAWN_SEED')         # same start placement as a maze_nav eval trial
+BALL_STOP = 0.094           # m: stop when the ball centre is measured this close to the robot centre (success is < 0.10)
+ROBOT_RADIUS = 0.037        # m, e-puck body (only to keep the stop point clear of a bigger ball)
+BALL_SERVO = 0.35           # m: closer than this, ball in view and a clear line on the map -> steer straight at it
+LINE_CLEARANCE = 0.045      # m: map walls must be at least this far from the straight line to the ball
 CAM_FORWARD = 0.03          # m, the camera is this far in front of the robot centre
+GOOD_BALL_PIXELS = 150      # a smaller ball blob is only a glimpse: its distance is not trusted
+GLIMPSE_DIST = 0.5          # m: after a glimpse, drive at most this far towards the ball to get a proper look
 turn_steps_left = 0
 turn_direction = 1
 
@@ -119,6 +125,15 @@ STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 NET_SIZE = (128, 96)
 print('network loaded from', os.path.abspath(model_path))
 
+# timed trials are scored exactly like maze_nav (simulator truth; ends the trial, never steers)
+judge = None
+if MAX_SIM_TIME or SPAWN_SEED is not None:
+    judge = TrialJudge(robot, TIME_STEP, MAX_SIM_TIME, SPAWN_SEED)
+    print('trial scoring: like maze_nav (collision < 4 cm, success < 10 cm from the ball start, timeout '
+          f'{MAX_SIM_TIME:.0f} s)' + (f', spawn seed {SPAWN_SEED}' if SPAWN_SEED is not None else ''))
+    for problem in judge.problems:
+        print('!!! TRIAL SCORING WARNING:', problem)
+
 run_log = None
 if LOGGING:
     try:
@@ -149,8 +164,11 @@ backup_left = 0                   # steps of backing up still to do
 done_frontiers = set()            # planning squares of frontiers already visited (never chosen as a goal again)
 ball_xy = None                    # where the robot thinks the ball is (its own map frame), once seen
 ball_est = None                   # estimated distance robot centre -> ball centre
+ball_xy_good = False              # True once ball_xy comes from a proper view (not just a glimpse)
+search_steps = 0                  # steps spent turning at the remembered ball spot without seeing the ball
 path_to_ball = False              # True while the current path leads to the ball
 at_ball_steps = 0                 # steps spent at the ball
+ball_size = BallSize()            # the ball's radius, measured from the camera while it is in full view
 prev_enc = None
 prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
@@ -172,10 +190,14 @@ def ramp(current, target, max_change=MAX_WHEEL_CHANGE):
 
 
 while robot.step(TIME_STEP) != -1:
-    if MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
+    if judge:                                        # trial over? (checked first, like maze_nav)
+        outcome = judge.check(robot.getTime())
+        if outcome and (END_TRIAL or outcome == 'timeout'):
+            print(f'TRIAL OUTCOME: {outcome} at {robot.getTime():.1f} s (distance to the ball start '
+                  f'{100 * judge.dist:.2f} cm)')
+            break
+    elif MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
         print(f'time limit reached ({MAX_SIM_TIME:.0f} s of sim time)')
-        if run_log:
-            run_log.outcome = 'time limit'
         break
     step += 1
     turn_reason = ''
@@ -211,7 +233,8 @@ while robot.step(TIME_STEP) != -1:
     guess = cv2.resize(guess_small, (width, height), interpolation=cv2.INTER_NEAREST)
 
     # 2b. the target ball: find it, and don't let it count as a wall (it is the goal)
-    ball = find_ball(img_bgr, camera.getFov(), CAM_PITCH, CAM_HEIGHT)
+    ball = find_ball(img_bgr, camera.getFov(), CAM_PITCH, CAM_HEIGHT, ball_size.value())
+    ball_size.add(ball)                       # measure the ball's size while it is in full view
     if ball is not None:
         guess[ball['mask'] & (guess == WALL)] = FLOOR
 
@@ -232,14 +255,29 @@ while robot.step(TIME_STEP) != -1:
     occ_map.add_scan(odo_cmd.x, odo_cmd.y, odo_cmd.heading, scan_angle, scan_dist, scan_hit)
     occ_map.clear_footprint(odo_cmd.x, odo_cmd.y)
     ball_now = None                               # distance robot centre -> ball centre, from this picture
-    if ball is not None and ball['dist'] is not None:
+    if ball is not None:
+        search_steps = 0
         ahead = CAM_FORWARD + ball['dist'] * math.cos(ball['bearing'])   # ball centre in the robot's frame
         aside = ball['dist'] * math.sin(ball['bearing'])
         ball_now = math.hypot(ahead, aside)
-        if not ball['cut']:                       # remember where the ball is, in the robot's own map frame
-            seen = (odo_cmd.x + ahead * math.cos(odo_cmd.heading) + aside * math.sin(odo_cmd.heading),
-                    odo_cmd.y + ahead * math.sin(odo_cmd.heading) - aside * math.cos(odo_cmd.heading))
-            ball_xy = seen if ball_xy is None else (0.5 * (ball_xy[0] + seen[0]), 0.5 * (ball_xy[1] + seen[1]))
+        # remember where the ball is, in the robot's own map frame (also when it runs off the picture
+        # edge: close up that is the normal view of it)
+        good = ball['pixels'] >= GOOD_BALL_PIXELS
+        if not good:
+            # a glimpse (small, maybe half hidden behind a wall end): its distance is unreliable, often
+            # far too long. Remember a point in the ball's DIRECTION instead, no farther than the open
+            # floor the camera sees that way: driving there gives a proper look at the ball.
+            beam = int(np.argmin(np.abs(scan_angle - ball['bearing'])))
+            free = scan_dist[beam] if scan_hit[beam] else GLIMPSE_DIST
+            d = min(ball['dist'], max(0.15, free - 0.1), GLIMPSE_DIST)
+            ahead, aside = CAM_FORWARD + d * math.cos(ball['bearing']), d * math.sin(ball['bearing'])
+        seen = (odo_cmd.x + ahead * math.cos(odo_cmd.heading) + aside * math.sin(odo_cmd.heading),
+                odo_cmd.y + ahead * math.sin(odo_cmd.heading) - aside * math.cos(odo_cmd.heading))
+        if good and ball_xy_good:
+            ball_xy = (0.5 * (ball_xy[0] + seen[0]), 0.5 * (ball_xy[1] + seen[1]))
+        elif good or not ball_xy_good:            # a proper view replaces glimpses; a newer glimpse an older one
+            ball_xy = seen
+        ball_xy_good = ball_xy_good or good
     if ball_now is not None:                      # the picture is the best guess while the ball is in view
         ball_est = ball_now
     else:                                         # otherwise use the remembered spot
@@ -252,6 +290,33 @@ while robot.step(TIME_STEP) != -1:
 
     # 4. steering (camera only, unless LEARN_STEER=depth)
     too_close = nearest_wall < WALL_TOO_CLOSE if STEER_WITH_DEPTH else vision_wall < VISION_TOO_CLOSE
+    radius_now = ball_size.value() or DEFAULT_RADIUS
+    stop_at = max(BALL_STOP, ROBOT_RADIUS + radius_now + 0.004)   # never closer than 4 mm from touching
+    # route to the ball on the map (once it has been seen), replanned every REPLAN_EVERY steps. With no
+    # known route yet the robot keeps exploring (below) and tries again at the next replan.
+    ball_route_ok = False
+    if ball_xy is not None and at_ball_steps == 0 and not (STEER_WITH_DEPTH or NAV_MODE == 'wander'):
+        near = math.hypot(ball_xy[0] - odo_cmd.x, ball_xy[1] - odo_cmd.y) < 0.15
+        if path_to_ball and path and step % REPLAN_EVERY != 0:
+            ball_route_ok = True
+        elif near:                                   # route done: face the ball and creep up to it
+            path, path_to_ball, ball_route_ok = None, False, True
+        elif step % REPLAN_EVERY == 0 or path_to_ball or (path is None and ball is not None):
+            route = plan_to_point(occ_map, odo_cmd.x, odo_cmd.y, ball_xy[0], ball_xy[1], reach=0.12)
+            if route is not None:
+                path, path_to_ball, ball_route_ok = route, True, True
+            elif path_to_ball:
+                path, path_to_ball = None, False
+    # steer straight at the ball only if it is in view, close, and the map shows a clear line to it
+    # (a wall corner between robot and ball would otherwise be scraped)
+    servo_ok = False
+    if ball_xy is not None and ball is not None and ball_est <= BALL_SERVO:
+        h = odo_cmd.heading
+        bx = odo_cmd.x + ball_est * math.cos(h - ball['bearing'])
+        by = odo_cmd.y + ball_est * math.sin(h - ball['bearing'])
+        servo_ok = line_is_clear(occ_map, odo_cmd.x, odo_cmd.y, bx, by, end_gap=stop_at, clearance=LINE_CLEARANCE)
+        wall_before_ball = too_close and vision_wall < ball['dist'] - radius_now
+        servo_ok = servo_ok and not wall_before_ball
     if step <= SETTLE_STEPS:
         # start: stand still while the robot settles onto the floor (it can't turn yet; this would fool the odometry)
         nav_state = 'settle'
@@ -272,8 +337,7 @@ while robot.step(TIME_STEP) != -1:
         # then one full turn on the spot so the map knows what is around
         nav_state = 'look around'
         target_left, target_right = -TURN_SPEED, TURN_SPEED
-    elif ball_xy is not None and (at_ball_steps > 0 or (ball_est is not None and ball_est <= BALL_STOP) or
-                                  (ball is not None and ball['dist'] is None and ball['cut'] and ball['pixels'] >= BALL_FILLS_VIEW)):
+    elif at_ball_steps > 0 or (ball is not None and ball_est <= stop_at):
         # at the ball: stop (the trial is a success if the ball centre is within 10 cm)
         nav_state = 'at ball'
         target_left = target_right = 0.0
@@ -285,8 +349,8 @@ while robot.step(TIME_STEP) != -1:
         backup_left -= 1
         if backup_left == 0:
             path = None
-    elif ball_xy is not None and ball is not None and ball_est is not None and ball_est <= BALL_SERVO:
-        # ball close and in view: steer straight at it, slowly
+    elif servo_ok:
+        # ball close, in view, and the map shows a clear straight line to it: steer straight at it, slowly
         nav_state = 'to ball'
         path, path_to_ball = None, False
         angle = -ball['bearing']                    # + = ball on the left
@@ -297,14 +361,21 @@ while robot.step(TIME_STEP) != -1:
             forward = FORWARD_SPEED * min(0.5, max(0.15, (ball_est - BALL_STOP) / 0.2))
             target_left = forward - TURN_SPEED * angle
             target_right = forward + TURN_SPEED * angle
-    elif ball_xy is not None:
-        # ball seen before: plan a path on the map to it
+    elif ball_xy is not None and ball_route_ok:
+        # ball seen before and the map has a route to it: follow the route
         nav_state = 'to ball'
-        if path is None or not path_to_ball or step % REPLAN_EVERY == 0:
-            path = plan_to_point(occ_map, odo_cmd.x, odo_cmd.y, ball_xy[0], ball_xy[1], reach=0.12)
-            path_to_ball = path is not None
         wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED) if path else None
-        if wheels is None:                          # path ended or no path: face the ball
+        if wheels is None and ball is None and math.hypot(ball_xy[0] - odo_cmd.x, ball_xy[1] - odo_cmd.y) < 0.15:
+            # at the remembered spot but the ball is not in view (a glimpse was misjudged, or the ball is
+            # not where it seemed): turn on the spot to look for it; after a full turn, forget the spot
+            # and go back to exploring (the next sighting sets a new one)
+            nav_state = 'search ball'
+            path, path_to_ball = None, False
+            target_left, target_right = -TURN_SPEED, TURN_SPEED
+            search_steps += 1
+            if search_steps > LOOK_AROUND_STEPS:
+                ball_xy, ball_xy_good, search_steps = None, False, 0
+        elif wheels is None:                        # path ended or no path: face the ball
             path, path_to_ball = None, False
             angle = wrap(math.atan2(ball_xy[1] - odo_cmd.y, ball_xy[0] - odo_cmd.x) - odo_cmd.heading)
             if abs(angle) > 0.3:
@@ -484,7 +555,9 @@ while robot.step(TIME_STEP) != -1:
             odo_err_cm=odo_err_cm, odo_err_deg=odo_err_deg, map_known_m2=occ_map.known_area(),
             map_wall_ok_pct=map_ok_pct, plan_points=len(path) if path else 0,
             ball_seen=ball is not None, ball_pixels=ball['pixels'] if ball else None,
-            ball_est_m=ball_est,
+            ball_est_m=ball_est, ball_radius_m=ball_size.value(),
+            ball_method=ball['method'] if ball else None,
+            trial_dist_m=judge.dist if judge else None, trial_clearance_m=judge.clearance if judge else None,
             pairs_saved=pairs_saved,
         ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
         show('maze map', run_log.live_image())
@@ -492,19 +565,21 @@ while robot.step(TIME_STEP) != -1:
     if not BATCH:
         cv2.waitKey(1)
     if at_ball_steps == 16:
-        print(f'at the ball after {robot.getTime():.1f} s (the robot thinks so)')
-        if run_log and run_log.outcome is None:
-            run_log.outcome = 'robot stopped at ball'
-        if MAX_SIM_TIME:                             # timed runs end here
+        print(f'at the ball after {robot.getTime():.1f} s (the robot thinks so; ball radius measured '
+              f'{100 * radius_now:.2f} cm)')
+        if judge:
+            # the robot has stopped for good: nothing can change any more, so a timed trial ends here.
+            # Same result maze_nav's rules would give: success if within 10 cm, else (later) a timeout.
+            outcome = judge.check(robot.getTime()) or judge.outcome or 'timeout'
+            judge.outcome = judge.outcome or outcome
+            judge.outcome_time = judge.outcome_time or robot.getTime()
+            print(f'TRIAL OUTCOME: {judge.outcome} (robot stopped; distance to the ball start {100 * judge.dist:.2f} cm)')
             break
-    # timed (evaluation) runs end the moment the trial is a success, exactly like maze_nav: true distance
-    # robot centre -> ball centre < 0.10 m. This only ends the trial; it never steers the robot.
-    if MAX_SIM_TIME and END_ON_SUCCESS and run_log and run_log.ball_true is not None and run_log.ball_true < TARGET_RADIUS:
-        print(f'SUCCESS: reached the ball after {robot.getTime():.1f} s (true distance {100 * run_log.ball_true:.1f} cm)')
-        run_log.outcome = 'success'
-        break
 
 if run_log:
+    if judge:
+        run_log.outcome = judge.outcome or 'timeout'
+        run_log.outcome_time = judge.outcome_time
     run_log.close()
 if MAX_SIM_TIME:
     robot.simulationQuit(0)
