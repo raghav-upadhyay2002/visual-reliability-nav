@@ -14,7 +14,8 @@ from camera_scan import camera_scan, draw_scan, wall_floor_boundary
 from run_log import RunLog
 from odometry import Odometry
 from occupancy_map import OccupancyMap, CELL as occ_map_cell
-from explorer import plan_to_frontier, follow_path, draw_path, plan_cells_near
+from explorer import plan_to_frontier, plan_to_point, follow_path, draw_path, plan_cells_near
+from ball import find_ball
 from run_log import distance_to_walls
 
 robot = Supervisor()
@@ -66,7 +67,13 @@ SETTLE_STEPS = 10           # first ~0.6 s: stand still -- the robot is still se
 MAX_WHEEL_CHANGE = 1.5      # rad/s per step: change wheel speeds gradually, so the robot doesn't rock (rocking fakes walls)
 BLOCKED_STEPS = 30          # ~2 s of "wall too close" without getting free -> back up a little
 BACKUP_STEPS = 10           # ~0.6 s of backing up
+TARGET_RADIUS = 0.10        # m: the trial counts as a success inside this distance (same as maze_nav, scoring only)
 MAX_SIM_TIME = float(os.environ.get('NAV_MAX_TIME', '0'))   # stop after this many seconds of sim time (0 = never)
+END_ON_SUCCESS = os.environ.get('NAV_END_ON_SUCCESS', '1') == '1'   # timed runs: end when the trial is a success
+BALL_STOP = 0.093           # m: stop when the ball centre is estimated this close to the robot centre (success is < 0.10)
+BALL_SERVO = 0.35           # m: closer than this and the ball is in view -> steer straight at it
+BALL_FILLS_VIEW = 12000      # red pixels: no distance from the picture, ball cut off and this big -> at the ball
+CAM_FORWARD = 0.03          # m, the camera is this far in front of the robot centre
 turn_steps_left = 0
 turn_direction = 1
 
@@ -140,6 +147,10 @@ wall_side = 0                     # turn direction kept while a wall is too clos
 blocked_steps = 0                 # how long a wall has been too close in a row
 backup_left = 0                   # steps of backing up still to do
 done_frontiers = set()            # planning squares of frontiers already visited (never chosen as a goal again)
+ball_xy = None                    # where the robot thinks the ball is (its own map frame), once seen
+ball_est = None                   # estimated distance robot centre -> ball centre
+path_to_ball = False              # True while the current path leads to the ball
+at_ball_steps = 0                 # steps spent at the ball
 prev_enc = None
 prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
@@ -163,6 +174,8 @@ def ramp(current, target, max_change=MAX_WHEEL_CHANGE):
 while robot.step(TIME_STEP) != -1:
     if MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
         print(f'time limit reached ({MAX_SIM_TIME:.0f} s of sim time)')
+        if run_log:
+            run_log.outcome = 'time limit'
         break
     step += 1
     turn_reason = ''
@@ -197,6 +210,11 @@ while robot.step(TIME_STEP) != -1:
     net_ms = 1000 * (time.perf_counter() - t0)
     guess = cv2.resize(guess_small, (width, height), interpolation=cv2.INTER_NEAREST)
 
+    # 2b. the target ball: find it, and don't let it count as a wall (it is the goal)
+    ball = find_ball(img_bgr, camera.getFov(), CAM_PITCH, CAM_HEIGHT)
+    if ball is not None:
+        guess[ball['mask'] & (guess == WALL)] = FLOOR
+
     net_colors = np.zeros((height, width, 3), dtype=np.uint8)
     net_colors[guess == FLOOR] = (0, 200, 0)
     net_colors[guess == WALL] = (0, 0, 220)
@@ -213,6 +231,19 @@ while robot.step(TIME_STEP) != -1:
     scan_angle, scan_dist, scan_hit = camera_scan(guess, CAM_HEIGHT, CAM_PITCH, camera.getFov())
     occ_map.add_scan(odo_cmd.x, odo_cmd.y, odo_cmd.heading, scan_angle, scan_dist, scan_hit)
     occ_map.clear_footprint(odo_cmd.x, odo_cmd.y)
+    ball_now = None                               # distance robot centre -> ball centre, from this picture
+    if ball is not None and ball['dist'] is not None:
+        ahead = CAM_FORWARD + ball['dist'] * math.cos(ball['bearing'])   # ball centre in the robot's frame
+        aside = ball['dist'] * math.sin(ball['bearing'])
+        ball_now = math.hypot(ahead, aside)
+        if not ball['cut']:                       # remember where the ball is, in the robot's own map frame
+            seen = (odo_cmd.x + ahead * math.cos(odo_cmd.heading) + aside * math.sin(odo_cmd.heading),
+                    odo_cmd.y + ahead * math.sin(odo_cmd.heading) - aside * math.cos(odo_cmd.heading))
+            ball_xy = seen if ball_xy is None else (0.5 * (ball_xy[0] + seen[0]), 0.5 * (ball_xy[1] + seen[1]))
+    if ball_now is not None:                      # the picture is the best guess while the ball is in view
+        ball_est = ball_now
+    else:                                         # otherwise use the remembered spot
+        ball_est = None if ball_xy is None else math.hypot(ball_xy[0] - odo_cmd.x, ball_xy[1] - odo_cmd.y)
     map_img = occ_map.draw(odo_cmd.x, odo_cmd.y, odo_cmd.heading)
     if path:
         draw_path(map_img, path, odo_cmd.x, odo_cmd.y)
@@ -237,10 +268,16 @@ while robot.step(TIME_STEP) != -1:
             turn_steps_left -= 1
         else:
             target_left = target_right = FORWARD_SPEED
-    elif step <= SETTLE_STEPS + LOOK_AROUND_STEPS:
+    elif step <= SETTLE_STEPS + LOOK_AROUND_STEPS and ball_xy is None:
         # then one full turn on the spot so the map knows what is around
         nav_state = 'look around'
         target_left, target_right = -TURN_SPEED, TURN_SPEED
+    elif ball_xy is not None and (at_ball_steps > 0 or (ball_est is not None and ball_est <= BALL_STOP) or
+                                  (ball is not None and ball['dist'] is None and ball['cut'] and ball['pixels'] >= BALL_FILLS_VIEW)):
+        # at the ball: stop (the trial is a success if the ball centre is within 10 cm)
+        nav_state = 'at ball'
+        target_left = target_right = 0.0
+        at_ball_steps += 1
     elif backup_left > 0:
         # stuck in front of a "wall" for too long: back up a little, then plan again
         nav_state = 'back up'
@@ -248,8 +285,48 @@ while robot.step(TIME_STEP) != -1:
         backup_left -= 1
         if backup_left == 0:
             path = None
+    elif ball_xy is not None and ball is not None and ball_est is not None and ball_est <= BALL_SERVO:
+        # ball close and in view: steer straight at it, slowly
+        nav_state = 'to ball'
+        path, path_to_ball = None, False
+        angle = -ball['bearing']                    # + = ball on the left
+        if abs(angle) > 0.5:
+            side = 1 if angle > 0 else -1
+            target_left, target_right = -side * TURN_SPEED, side * TURN_SPEED
+        else:                                       # slow down as the ball gets near
+            forward = FORWARD_SPEED * min(0.5, max(0.15, (ball_est - BALL_STOP) / 0.2))
+            target_left = forward - TURN_SPEED * angle
+            target_right = forward + TURN_SPEED * angle
+    elif ball_xy is not None:
+        # ball seen before: plan a path on the map to it
+        nav_state = 'to ball'
+        if path is None or not path_to_ball or step % REPLAN_EVERY == 0:
+            path = plan_to_point(occ_map, odo_cmd.x, odo_cmd.y, ball_xy[0], ball_xy[1], reach=0.12)
+            path_to_ball = path is not None
+        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED) if path else None
+        if wheels is None:                          # path ended or no path: face the ball
+            path, path_to_ball = None, False
+            angle = wrap(math.atan2(ball_xy[1] - odo_cmd.y, ball_xy[0] - odo_cmd.x) - odo_cmd.heading)
+            if abs(angle) > 0.3:
+                side = 1 if angle > 0 else -1
+                target_left, target_right = -side * TURN_SPEED, side * TURN_SPEED
+            else:
+                target_left = target_right = 0.5 * FORWARD_SPEED
+        else:
+            target_left, target_right = wheels
+        if too_close and target_left > 0 and target_right > 0:   # never drive straight into a close wall
+            if wall_side == 0:
+                wall_side = 1 if target_right >= target_left else -1
+            target_left, target_right = -wall_side * TURN_SPEED, wall_side * TURN_SPEED
+            blocked_steps += 1
+            if blocked_steps >= BLOCKED_STEPS:
+                backup_left = BACKUP_STEPS
+                wall_side = blocked_steps = 0
+        elif not too_close:
+            wall_side = blocked_steps = 0
     else:
         # explore: drive to the nearest edge of the unknown
+        path_to_ball = False
         if path is None or step % REPLAN_EVERY == 0:
             path = plan_to_frontier(occ_map, odo_cmd.x, odo_cmd.y, ignore=done_frontiers)
             if path is None:                     # nothing farther away: also try frontiers close by
@@ -406,12 +483,26 @@ while robot.step(TIME_STEP) != -1:
             nav_state=nav_state, odo_x=odo_cmd.x, odo_y=odo_cmd.y, odo_heading_rad=odo_cmd.heading,
             odo_err_cm=odo_err_cm, odo_err_deg=odo_err_deg, map_known_m2=occ_map.known_area(),
             map_wall_ok_pct=map_ok_pct, plan_points=len(path) if path else 0,
+            ball_seen=ball is not None, ball_pixels=ball['pixels'] if ball else None,
+            ball_est_m=ball_est,
             pairs_saved=pairs_saved,
         ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
         show('maze map', run_log.live_image())
 
     if not BATCH:
         cv2.waitKey(1)
+    if at_ball_steps == 16:
+        print(f'at the ball after {robot.getTime():.1f} s (the robot thinks so)')
+        if run_log and run_log.outcome is None:
+            run_log.outcome = 'robot stopped at ball'
+        if MAX_SIM_TIME:                             # timed runs end here
+            break
+    # timed (evaluation) runs end the moment the trial is a success, exactly like maze_nav: true distance
+    # robot centre -> ball centre < 0.10 m. This only ends the trial; it never steers the robot.
+    if MAX_SIM_TIME and END_ON_SUCCESS and run_log and run_log.ball_true is not None and run_log.ball_true < TARGET_RADIUS:
+        print(f'SUCCESS: reached the ball after {robot.getTime():.1f} s (true distance {100 * run_log.ball_true:.1f} cm)')
+        run_log.outcome = 'success'
+        break
 
 if run_log:
     run_log.close()

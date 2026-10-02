@@ -54,6 +54,7 @@ COLUMNS = [
     'net_agree_pct', 'robot_level', 'bottom_ratio', 'net_ms', 'image_change', 'pairs_saved',
     'nav_state', 'odo_x', 'odo_y', 'odo_heading_rad', 'odo_err_cm', 'odo_err_deg',
     'map_known_m2', 'map_wall_ok_pct', 'plan_points',
+    'ball_seen', 'ball_pixels', 'ball_est_m', 'ball_true_m',
 ]
 EVENT_COLUMNS = ['sim_time_s', 'step', 'kind', 'x', 'y', 'heading_rad', 'vision_wall_m', 'depth_wall_m',
                  'true_wall_m', 'picture']
@@ -96,6 +97,10 @@ README = """steps.csv, one row per simulation step (a step is 64 ms of sim time)
   map_known_m2                     area the map is sure about (floor or wall)
   map_wall_ok_pct                  share of map wall squares within 3 cm of a real wall (every 64th step only)
   plan_points                      length of the current planned path in 4 cm squares (0 = no path)
+  ball_seen, ball_pixels           1 if the camera sees the red target ball on this step, and its size in pixels
+  ball_est_m                       the robot's own estimate of the distance robot centre -> ball centre
+  ball_true_m                      true distance robot centre -> ball centre (analysis only; < 0.10 m = success,
+                                   the same rule as maze_nav)
 Empty cells mean "not available on this step".
 """
 
@@ -175,6 +180,9 @@ class RunLog:
         self.node = robot.getSelf()
         meta = read_world_meta(self.node)
         self.boxes = collect_wall_boxes(robot)
+        self.ball_node = robot.getFromDef('TARGET_BALL')
+        self.ball_true = None
+        self.outcome = None                         # set by new_main: 'success', 'robot stopped at ball', 'time limit'
         self.grid, self.cell = int(meta.get('grid_size', 0)), float(meta.get('cell_size', 0.0))
         self.arena = self.grid * self.cell if self.grid and self.cell else 3.0
         self.world_name = world_name
@@ -295,6 +303,8 @@ class RunLog:
         else:
             grid_col = grid_row = None
         true_wall = float(distance_to_walls(np.array([[x, y]]), self.boxes, self.arena)[0])
+        ball_true = math.dist((x, y), self.ball_node.getPosition()[:2]) if self.ball_node else None
+        self.ball_true = ball_true                 # read by new_main to end timed trials on success
         collided = true_wall < COLLISION_CLEARANCE_M
 
         # camera scan -> world points -> distance to the real walls, and sector summaries
@@ -319,7 +329,7 @@ class RunLog:
                    true_wall_m=true_wall, collided=collided, scan_hits=int(hit.sum()),
                    scan_min_m=sector['min'], scan_min_angle_deg=sector['angle'], scan_left_min_m=sector['left'],
                    scan_center_min_m=sector['center'], scan_right_min_m=sector['right'],
-                   scan_vs_truth_cm=scan_truth_cm)
+                   scan_vs_truth_cm=scan_truth_cm, ball_true_m=ball_true)
         self.steps_csv.writerow([_cell(row.get(c)) for c in COLUMNS])
 
         # running totals
@@ -428,7 +438,8 @@ class RunLog:
             scan_vs_depth_cm_median=med(self.err_depth),
             net_agree_pct_mean=float(np.mean(self.agree)) if self.agree else None,
             net_ms_mean=s['net_ms_sum'] / n, log_ms_per_step=s['log_ms_sum'] / n,
-            event_pictures=dict(self.event_counts))
+            event_pictures=dict(self.event_counts),
+            outcome=self.outcome, ball_true_end_m=self.ball_true)
 
     def snapshot(self):
         sm = self.summary()

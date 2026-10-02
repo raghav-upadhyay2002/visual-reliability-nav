@@ -111,6 +111,32 @@ def analyse(folder):
                f";  'wall'/'back up' stretches of 3+ s: {len(long_wall)}" +
                (f" ({', '.join(f'{a:.0f}-{b:.0f} s' for a, b in long_wall[:5])})" if long_wall else ''))
 
+    # the target ball
+    seen = next((num(r, 'sim_time_s') for r in rows if r.get('ball_seen') == '1'), None)
+    summary = {}
+    if os.path.exists(os.path.join(folder, 'summary.json')):
+        summary = json.load(open(os.path.join(folder, 'summary.json')))
+    reached = next((num(r, 'sim_time_s') for r in rows if (num(r, 'ball_true_m') or 9) < 0.10), None)
+    if reached is None and summary.get('outcome') == 'success':     # ended on the success step itself
+        reached = end
+    closest = min((num(r, 'ball_true_m') for r in rows if num(r, 'ball_true_m') is not None), default=None)
+    at_ball = next((num(r, 'sim_time_s') for r in rows if r.get('nav_state') == 'at ball'), None)
+    if closest is not None:
+        out.append(f"ball    : first seen at {fmt(seen, '.0f', 'never')} s;  robot stopped 'at ball' at {fmt(at_ball, '.0f', 'never')} s;  "
+                   f"SUCCESS (true distance < 10 cm) at {fmt(reached, '.0f', 'never')} s;  closest {100 * closest:.1f} cm;  "
+                   f"final {100 * num(rows[-1], 'ball_true_m'):.1f} cm;  run ended by: {summary.get('outcome') or '?'}")
+        # how good is the robot's own ball distance while the ball is in view (bucketed by true distance)
+        pairs = [(num(r, 'ball_true_m'), num(r, 'ball_est_m')) for r in rows
+                 if r.get('ball_seen') == '1' and num(r, 'ball_est_m') is not None and num(r, 'ball_true_m') is not None]
+        parts = []
+        for lo, hi in ((0, 0.15), (0.15, 0.3), (0.3, 0.6), (0.6, 9)):
+            errs = sorted(abs(e - t) for t, e in pairs if lo <= t < hi)
+            if errs:
+                parts.append(f"{100 * lo:.0f}-{100 * hi:.0f} cm: {100 * errs[len(errs) // 2]:.1f} cm (n={len(errs)})"
+                             if hi < 9 else f"> {100 * lo:.0f} cm: {100 * errs[len(errs) // 2]:.1f} cm (n={len(errs)})")
+        if parts:
+            out.append("          ball distance from the camera vs true, median error: " + ';  '.join(parts))
+
     # perception
     agree = [num(r, 'net_agree_pct') for r in rows if num(r, 'net_agree_pct') is not None]
     svd = [num(r, 'scan_vs_depth_cm') for r in rows if num(r, 'scan_vs_depth_cm') is not None]

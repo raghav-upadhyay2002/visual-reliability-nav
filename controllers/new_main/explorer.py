@@ -45,16 +45,11 @@ def plan_cells_near(occ, x, y, radius=2):
     return {(r + dr, c + dc) for dr in range(-radius, radius + 1) for dc in range(-radius, radius + 1)}
 
 
-def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
-    """Path [(x, y), ...] in metres from the robot to the cheapest reachable frontier
-    (a drivable square next to unknown space) at least min_distance away. None if there is none.
-    ignore: planning squares (row, col) that must not be used as a goal (frontiers already visited)."""
+def _search(occ, x, y, is_goal):
+    """Cheapest path (Dijkstra) from the robot to the first planning square for which
+    is_goal(cell, distance_from_start_m) is True. A step costs its length, plus extra next to walls.
+    Returns a path [(x, y), ...] in metres, or None."""
     k, n, floor, wall, unknown, drivable, tight = planning_grid(occ)
-    frontier = drivable & (cv2.dilate(unknown.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
-    for cell in ignore:
-        if 0 <= cell[0] < n and 0 <= cell[1] < n:
-            frontier[cell] = False
-
     row, col = occ.cell(x, y)
     start = (int(row) // k, int(col) // k)
     allowed = drivable.copy()
@@ -62,7 +57,6 @@ def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
     near = (slice(max(r0 - 2, 0), r0 + 3), slice(max(c0 - 2, 0), c0 + 3))
     allowed[near] |= ~wall[near]
 
-    # cheapest path first (Dijkstra): a step costs its length, plus extra next to walls
     cost = {start: 0.0}
     parent = {start: None}
     heap = [(0.0, start)]
@@ -71,7 +65,7 @@ def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
         c, cell = heapq.heappop(heap)
         if c > cost[cell]:
             continue
-        if frontier[cell] and math.dist(cell, start) * PLAN_CELL >= min_distance:
+        if is_goal(cell, math.dist(cell, start) * PLAN_CELL):
             goal = cell
             break
         for dr, dc in STEPS:
@@ -84,7 +78,6 @@ def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
                     heapq.heappush(heap, (c + step_cost, nxt))
     if goal is None:
         return None
-
     cells = []
     while goal is not None:
         cells.append(goal)
@@ -92,6 +85,30 @@ def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
     cells.reverse()
     half = n // 2
     return [((c - half + 0.5) * PLAN_CELL, (r - half + 0.5) * PLAN_CELL) for r, c in cells]
+
+
+def plan_to_frontier(occ, x, y, min_distance=0.25, ignore=()):
+    """Path [(x, y), ...] in metres from the robot to the cheapest reachable frontier
+    (a drivable square next to unknown space) at least min_distance away. None if there is none.
+    ignore: planning squares (row, col) that must not be used as a goal (frontiers already visited)."""
+    k, n, floor, wall, unknown, drivable, tight = planning_grid(occ)
+    frontier = drivable & (cv2.dilate(unknown.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    for cell in ignore:
+        if 0 <= cell[0] < n and 0 <= cell[1] < n:
+            frontier[cell] = False
+    return _search(occ, x, y, lambda cell, dist: frontier[cell] and dist >= min_distance)
+
+
+def plan_to_point(occ, x, y, gx, gy, reach=0.10):
+    """Path from the robot to any drivable square within `reach` metres of the point (gx, gy),
+    e.g. the ball. None if no such square can be reached."""
+    k = int(round(PLAN_CELL / CELL))
+    n = occ.n // k
+    half = n // 2
+    def close(cell, dist):
+        cx, cy = (cell[1] - half + 0.5) * PLAN_CELL, (cell[0] - half + 0.5) * PLAN_CELL
+        return math.hypot(cx - gx, cy - gy) <= reach
+    return _search(occ, x, y, close)
 
 
 def follow_path(path, x, y, heading, forward_speed, turn_speed, lookahead=0.12):
