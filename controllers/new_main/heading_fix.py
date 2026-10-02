@@ -3,6 +3,8 @@ directions, at right angles. If the scan shows a straight wall that looks a few
 degrees crooked compared with what the map was built on, the robot's heading
 estimate has drifted by that much, so nudge it back.
 Assumption (state it in the paper): walls meet at right angles."""
+# NOT USED: tested 2026-10-01 -- single-scan camera wall angles are too noisy beyond ~15 cm
+# (median 3.7 deg error, 34% of scans > 8 deg off), so the fix added more heading error than it removed.
 
 import math
 
