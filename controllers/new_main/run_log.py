@@ -11,6 +11,9 @@ One folder per run: controllers/new_main/logs/<world>_<time>/
   scan_overlay.png  top-down map: camera-scan points (red) and depth-teacher points (green) on the real walls
   scan.npz          every 4th camera scan with the robot pose, to redraw or re-analyse later
   summary.json      totals for the run
+  map.png           the robot's own map (its start frame: up = start direction), refreshed every ~4 s
+  map_vs_truth.png  the robot's own map drawn on top of the real walls (red = map wall, green = map floor)
+  map.npz           the same map as numbers (logodds), with the robot's own pose, its path and visited frontiers
 The pictures, scan.npz and summary.json are refreshed every few seconds of sim time and at the end."""
 
 import csv
@@ -49,6 +52,8 @@ COLUMNS = [
     'scan_hits', 'scan_min_m', 'scan_min_angle_deg', 'scan_left_min_m', 'scan_center_min_m', 'scan_right_min_m',
     'scan_vs_truth_cm', 'scan_vs_depth_cm',
     'net_agree_pct', 'robot_level', 'bottom_ratio', 'net_ms', 'image_change', 'pairs_saved',
+    'nav_state', 'odo_x', 'odo_y', 'odo_heading_rad', 'odo_err_cm', 'odo_err_deg',
+    'map_known_m2', 'map_wall_ok_pct', 'plan_points',
 ]
 EVENT_COLUMNS = ['sim_time_s', 'step', 'kind', 'x', 'y', 'heading_rad', 'vision_wall_m', 'depth_wall_m',
                  'true_wall_m', 'picture']
@@ -62,7 +67,8 @@ README = """steps.csv, one row per simulation step (a step is 64 ms of sim time)
   action                           forward or turn
   turn_dir                         +1 turning left (counter-clockwise), -1 right, 0 not turning
   turn_steps_left                  steps of the current turn still to come
-  turn_reason                      set on the step a turn starts: wall (too close) or random
+  turn_reason                      set on the step a turn starts (wander: wall / random) or the step the
+                                   explore state changes (same names as nav_state)
   steer                            camera or depth: which sensor decides when to turn
   vision_wall_m                    wall distance straight ahead from the network + camera geometry
   depth_wall_m                     same from the depth sensor (empty if the world has none)
@@ -82,6 +88,14 @@ README = """steps.csv, one row per simulation step (a step is 64 ms of sim time)
   image_change                     mean brightness change per pixel (0-255) of the 64x48 grey picture since the
                                    previous step: ~0 = the view did not move (empty on the first step)
   pairs_saved                     training pairs saved so far (normally 0)
+  nav_state                        what the robot is doing: settle, look around, follow, wall (too close, turning
+                                   away), back up, no plan, explored -- or wander (old random driving)
+  odo_x, odo_y, odo_heading_rad    the robot's OWN pose estimate (dead reckoning), in its start frame
+                                   (x forward at the start, y to the left) -- this is what the map and planner use
+  odo_err_cm, odo_err_deg          how far that estimate is from the truth (analysis only)
+  map_known_m2                     area the map is sure about (floor or wall)
+  map_wall_ok_pct                  share of map wall squares within 3 cm of a real wall (every 64th step only)
+  plan_points                      length of the current planned path in 4 cm squares (0 = no path)
 Empty cells mean "not available on this step".
 """
 
@@ -215,6 +229,41 @@ class RunLog:
                        for lx, ly in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
             cv2.fillPoly(img, [np.array(corners, dtype=np.int32)], WALL_COLOR)
         return img
+
+    def map_vs_truth(self, logodds, cell, start, odo, path=None):
+        """The robot's own map drawn in the world on top of the real walls (analysis only):
+        light green = map floor, red = map wall, grey = real walls, blue = planned path,
+        green marker = true pose, red marker = where the robot thinks it is."""
+        img = self.background.copy()
+        sx, sy, sh = start
+        n = logodds.shape[0]
+        half = max(1, int(round(cell / self.arena * MAP_PX / 2)))
+        for mask, color in ((logodds < -1.0, (170, 235, 170)), (logodds > 1.0, (0, 0, 230))):
+            rows, cols = np.nonzero(mask)
+            cx, cy = (cols - n // 2 + 0.5) * cell, (rows - n // 2 + 0.5) * cell
+            wx = sx + cx * math.cos(sh) - cy * math.sin(sh)
+            wy = sy + cx * math.sin(sh) + cy * math.cos(sh)
+            px = (PAD + (wx + self.arena) / self.arena * MAP_PX).astype(int)
+            py = (PAD - wy / self.arena * MAP_PX).astype(int)
+            for dx in range(-half, half + 1):
+                for dy in range(-half, half + 1):
+                    ok = (px + dx >= 0) & (px + dx < img.shape[1]) & (py + dy >= 0) & (py + dy < img.shape[0])
+                    img[py[ok] + dy, px[ok] + dx] = color
+
+        def world(p):
+            return (sx + p[0] * math.cos(sh) - p[1] * math.sin(sh), sy + p[0] * math.sin(sh) + p[1] * math.cos(sh))
+        if path:
+            pts = [self.px(*world(p)) for p in path]
+            for a, b in zip(pts, pts[1:]):
+                cv2.line(img, a, b, (255, 120, 0), 2)
+        if self.last:
+            self._marker(img, self.last['x'], self.last['y'], self.last['heading'], (0, 170, 0))
+        ox, oy = world(odo[:2])
+        self._marker(img, ox, oy, sh + odo[2], (0, 0, 255))
+        return self._page(img, [
+            f"{self.world_name}   the robot's own map placed in the world, sim time {self.last['t'] if self.last else 0:.1f} s",
+            "light green = map floor, red = map wall, grey = real walls, blue = planned path",
+            "green marker = true pose, red marker = where the robot thinks it is (dead reckoning)"])
 
     def _marker(self, img, x, y, heading, color):
         p = self.px(x, y)

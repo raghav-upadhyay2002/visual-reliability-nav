@@ -57,6 +57,15 @@ class OccupancyMap:
                 self.logodds[r[ok], c[ok]] += change
         np.clip(self.logodds, -LIMIT, LIMIT, out=self.logodds)
 
+    def clear_footprint(self, x, y, radius=0.045):
+        """the robot is standing here, so these squares are floor (the camera can't see under itself)"""
+        r0, c0 = self.cell(x, y)
+        k = int(math.ceil(radius / CELL))
+        rows, cols = np.mgrid[r0 - k:r0 + k + 1, c0 - k:c0 + k + 1]
+        inside = (rows - r0) ** 2 + (cols - c0) ** 2 <= (radius / CELL) ** 2
+        ok = inside & (rows >= 0) & (rows < self.n) & (cols >= 0) & (cols < self.n)
+        self.logodds[rows[ok], cols[ok]] = -LIMIT
+
     def wall_points(self, threshold=1.0):
         """(x, y) centres of the squares the map believes are wall"""
         r, c = np.nonzero(self.logodds > threshold)
@@ -65,6 +74,33 @@ class OccupancyMap:
     def known_area(self):
         """square metres the map has an opinion about (floor or wall)"""
         return float((np.abs(self.logodds) > 1.0).sum()) * CELL * CELL
+
+    def draw_all(self, x, y, heading, path=None, scale=4, margin=0.3):
+        """picture of everything the map knows (up = start direction, left = +y), robot as a red
+        arrow, optional planned path in blue. scale = pixels per map square."""
+        import cv2
+        known = np.abs(self.logodds) > 1.0
+        rx, ry = self.cell(x, y)
+        rows, cols = np.nonzero(known)
+        rows = np.append(rows, int(rx)); cols = np.append(cols, int(ry))
+        m = int(margin / CELL)
+        r0, r1 = max(rows.min() - m, 0), min(rows.max() + m, self.n - 1)
+        c0, c1 = max(cols.min() - m, 0), min(cols.max() + m, self.n - 1)
+        patch = self.logodds[r0:r1 + 1, c0:c1 + 1]
+        grey = (128 - patch / LIMIT * 127).astype(np.uint8)
+        img = np.ascontiguousarray(grey.T[::-1, ::-1])       # up = +x, left = +y
+        img = cv2.resize(cv2.cvtColor(img, cv2.COLOR_GRAY2BGR), None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+
+        def px(px_x, px_y):                                  # metres -> picture pixel
+            r, c = self.cell(px_x, px_y)
+            return int((r1 - r + 0.5) * scale), int((c1 - c + 0.5) * scale)
+        if path:
+            pts = [px(*p) for p in path]
+            for a, b in zip(pts, pts[1:]):
+                cv2.line(img, a, b, (255, 120, 0), 2)
+        tip_x, tip_y = x + 0.08 * math.cos(heading), y + 0.08 * math.sin(heading)
+        cv2.arrowedLine(img, px(x, y), px(tip_x, tip_y), (0, 0, 255), 2, tipLength=0.4)
+        return img
 
     def draw(self, x, y, heading, view=2.0, size=400):
         """picture of the map around the robot (view x view metres): white floor,

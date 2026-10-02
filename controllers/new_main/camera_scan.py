@@ -7,6 +7,21 @@ import numpy as np
 WALL = 1
 
 
+def wall_floor_boundary(is_wall):
+    """For each column of a True/False picture strip (True = wall): the row where the wall stands
+    on the floor. It is the split that makes as many pixels as possible "wall above, floor below",
+    so a few wrongly guessed pixels (e.g. a small "wall" blob on the floor near the bottom)
+    cannot move it. Returns (row, wall_pixels_above): row is -1 when the column is best
+    explained as all floor."""
+    height, n = is_wall.shape
+    wall = is_wall.astype(np.int32)
+    wall_above = np.vstack([np.zeros((1, n), np.int32), np.cumsum(wall, axis=0)])           # [k] = wall in rows 0..k-1
+    floor_below = np.vstack([np.cumsum((1 - wall)[::-1], axis=0)[::-1], np.zeros((1, n), np.int32)])  # [k] = floor in rows k..end
+    score = wall_above + floor_below                                                       # k = rows counted as wall
+    k = height - np.argmax(score[::-1], axis=0)        # last best split: on a tie, assume the wall is closer
+    return k - 1, wall_above[k, np.arange(n)]
+
+
 def camera_scan(wall_mask, cam_height, cam_pitch, fov, step=4, min_wall_pixels=4, max_range=1.5):
     """wall_mask: HxW array with WALL (1) where the picture shows wall.
     Looks at every `step`-th column and returns three arrays, one entry per column:
@@ -20,9 +35,8 @@ def camera_scan(wall_mask, cam_height, cam_pitch, fov, step=4, min_wall_pixels=4
     columns = np.arange(step // 2, width, step)
 
     is_wall = wall_mask[:, columns] == WALL
-    seen = is_wall.sum(axis=0) >= min_wall_pixels
-    row_numbers = np.arange(height)[:, None]
-    lowest = np.where(is_wall, row_numbers, -1).max(axis=0)
+    lowest, wall_pixels = wall_floor_boundary(is_wall)
+    seen = (lowest >= 0) & (wall_pixels >= min_wall_pixels)
 
     x = (columns + 0.5 - width / 2) / f
     y = (np.maximum(lowest, 0) + 0.5 - height / 2) / f

@@ -10,10 +10,11 @@ from torchvision.models import MobileNet_V3_Large_Weights
 from torchvision.models.segmentation import lraspp_mobilenet_v3_large
 import time
 import math
-from camera_scan import camera_scan, draw_scan
+from camera_scan import camera_scan, draw_scan, wall_floor_boundary
 from run_log import RunLog
 from odometry import Odometry
-from occupancy_map import OccupancyMap
+from occupancy_map import OccupancyMap, CELL as occ_map_cell
+from explorer import plan_to_frontier, follow_path, draw_path, plan_cells_near
 from run_log import distance_to_walls
 
 robot = Supervisor()
@@ -58,6 +59,14 @@ FORWARD_SPEED = 0.5 * MAX_SPEED
 TURN_SPEED = 0.3 * MAX_SPEED
 WALL_TOO_CLOSE = 0.08
 VISION_TOO_CLOSE = 0.09
+NAV_MODE = os.environ.get('NAV_MODE', 'explore')   # 'explore' (drive to unknown areas) or 'wander' (old random driving)
+LOOK_AROUND_STEPS = 80                              # first ~5 s: one full turn on the spot to see around
+REPLAN_EVERY = 16                                   # steps between new plans (~1 s)
+SETTLE_STEPS = 10           # first ~0.6 s: stand still -- the robot is still settling onto the floor and can't turn yet
+MAX_WHEEL_CHANGE = 1.5      # rad/s per step: change wheel speeds gradually, so the robot doesn't rock (rocking fakes walls)
+BLOCKED_STEPS = 30          # ~2 s of "wall too close" without getting free -> back up a little
+BACKUP_STEPS = 10           # ~0.6 s of backing up
+MAX_SIM_TIME = float(os.environ.get('NAV_MAX_TIME', '0'))   # stop after this many seconds of sim time (0 = never)
 turn_steps_left = 0
 turn_direction = 1
 
@@ -124,6 +133,13 @@ right_sensor.enable(TIME_STEP)
 odo_cmd = Odometry()          # estimate A: from the speeds we commanded
 odo_enc = Odometry()          # estimate B: from the wheel encoders
 occ_map = OccupancyMap()
+path = None
+no_plan_steps = 0
+nav_state = prev_nav_state = ''   # what the robot is doing: settle, look around, follow, wall, back up, no plan, explored, wander
+wall_side = 0                     # turn direction kept while a wall is too close (no flip-flopping)
+blocked_steps = 0                 # how long a wall has been too close in a row
+backup_left = 0                   # steps of backing up still to do
+done_frontiers = set()            # planning squares of frontiers already visited (never chosen as a goal again)
 prev_enc = None
 prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
@@ -139,7 +155,15 @@ def wrap(angle):
     return math.atan2(math.sin(angle), math.cos(angle))
 
 
+def ramp(current, target, max_change=MAX_WHEEL_CHANGE):
+    """move a wheel speed towards its target, at most max_change per step"""
+    return current + max(-max_change, min(max_change, target - current))
+
+
 while robot.step(TIME_STEP) != -1:
+    if MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
+        print(f'time limit reached ({MAX_SIM_TIME:.0f} s of sim time)')
+        break
     step += 1
     turn_reason = ''
     teacher = None
@@ -180,9 +204,7 @@ while robot.step(TIME_STEP) != -1:
 
     # 3. how far is the wall straight ahead (camera only)
     middle_guess = guess[:, width // 3 : 2 * width // 3]
-    row_numbers = np.arange(height)[:, None]
-    wall_rows = np.where(middle_guess == WALL, row_numbers, -1)
-    lowest_wall_row = wall_rows.max(axis=0)
+    lowest_wall_row, _ = wall_floor_boundary(middle_guess == WALL)   # robust to small wrong blobs near the bottom
     has_wall = lowest_wall_row >= 0
     column_dist = np.full(lowest_wall_row.shape, np.inf)
     column_dist[has_wall] = floor_depth[lowest_wall_row[has_wall]]
@@ -190,21 +212,81 @@ while robot.step(TIME_STEP) != -1:
 
     scan_angle, scan_dist, scan_hit = camera_scan(guess, CAM_HEIGHT, CAM_PITCH, camera.getFov())
     occ_map.add_scan(odo_cmd.x, odo_cmd.y, odo_cmd.heading, scan_angle, scan_dist, scan_hit)
-    show('map', occ_map.draw(odo_cmd.x, odo_cmd.y, odo_cmd.heading))
+    occ_map.clear_footprint(odo_cmd.x, odo_cmd.y)
+    map_img = occ_map.draw(odo_cmd.x, odo_cmd.y, odo_cmd.heading)
+    if path:
+        draw_path(map_img, path, odo_cmd.x, odo_cmd.y)
+    show('map', map_img)
     show('camera scan', draw_scan(scan_angle, scan_dist, scan_hit))
 
     # 4. steering (camera only, unless LEARN_STEER=depth)
     too_close = nearest_wall < WALL_TOO_CLOSE if STEER_WITH_DEPTH else vision_wall < VISION_TOO_CLOSE
-    if turn_steps_left == 0 and (too_close or random.random() < 0.02):
-        turn_direction = random.choice([1, -1])
-        turn_steps_left = random.randint(5, 25)
-        turn_reason = 'wall' if too_close else 'random'
-
-    if turn_steps_left > 0:
-        left_cmd, right_cmd = -turn_direction * TURN_SPEED, turn_direction * TURN_SPEED
-        turn_steps_left -= 1
+    if step <= SETTLE_STEPS:
+        # start: stand still while the robot settles onto the floor (it can't turn yet; this would fool the odometry)
+        nav_state = 'settle'
+        target_left = target_right = 0.0
+    elif STEER_WITH_DEPTH or NAV_MODE == 'wander':
+        # old random wandering (still used for collecting training pairs)
+        nav_state = 'wander'
+        if turn_steps_left == 0 and (too_close or random.random() < 0.02):
+            turn_direction = random.choice([1, -1])
+            turn_steps_left = random.randint(5, 25)
+            turn_reason = 'wall' if too_close else 'random'
+        if turn_steps_left > 0:
+            target_left, target_right = -turn_direction * TURN_SPEED, turn_direction * TURN_SPEED
+            turn_steps_left -= 1
+        else:
+            target_left = target_right = FORWARD_SPEED
+    elif step <= SETTLE_STEPS + LOOK_AROUND_STEPS:
+        # then one full turn on the spot so the map knows what is around
+        nav_state = 'look around'
+        target_left, target_right = -TURN_SPEED, TURN_SPEED
+    elif backup_left > 0:
+        # stuck in front of a "wall" for too long: back up a little, then plan again
+        nav_state = 'back up'
+        target_left = target_right = -0.5 * FORWARD_SPEED
+        backup_left -= 1
+        if backup_left == 0:
+            path = None
     else:
-        left_cmd = right_cmd = FORWARD_SPEED
+        # explore: drive to the nearest edge of the unknown
+        if path is None or step % REPLAN_EVERY == 0:
+            path = plan_to_frontier(occ_map, odo_cmd.x, odo_cmd.y, ignore=done_frontiers)
+            if path is None:                     # nothing farther away: also try frontiers close by
+                path = plan_to_frontier(occ_map, odo_cmd.x, odo_cmd.y, min_distance=0.06, ignore=done_frontiers)
+        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED) if path else None
+        if wheels is None:
+            if path:                             # goal reached: never pick this spot again
+                done_frontiers |= plan_cells_near(occ_map, *path[-1])
+            path = None                          # goal reached, or nothing reachable: look around
+            no_plan_steps += 1
+            wall_side = blocked_steps = 0
+            if no_plan_steps <= LOOK_AROUND_STEPS:
+                nav_state = 'no plan'
+                target_left, target_right = -TURN_SPEED, TURN_SPEED
+            else:
+                nav_state = 'explored'
+                target_left = target_right = 0.0
+        else:
+            no_plan_steps = 0
+            nav_state = 'follow'
+            target_left, target_right = wheels
+            if too_close and target_left > 0 and target_right > 0:   # never drive straight into a close wall
+                if wall_side == 0:                                   # pick a side once and keep it
+                    wall_side = 1 if target_right >= target_left else -1
+                nav_state = 'wall'
+                target_left, target_right = -wall_side * TURN_SPEED, wall_side * TURN_SPEED
+                blocked_steps += 1
+                if blocked_steps >= BLOCKED_STEPS:
+                    backup_left = BACKUP_STEPS
+                    wall_side = blocked_steps = 0
+            elif not too_close:
+                wall_side = blocked_steps = 0
+    left_cmd = ramp(left_cmd, target_left)
+    right_cmd = ramp(right_cmd, target_right)
+    if nav_state != prev_nav_state and nav_state not in ('wander', 'settle'):
+        turn_reason = nav_state                  # logged once, on the step the state changes
+    prev_nav_state = nav_state
     left_motor.setVelocity(left_cmd)
     right_motor.setVelocity(right_cmd)
 
@@ -268,24 +350,7 @@ while robot.step(TIME_STEP) != -1:
     elif step % 16 == 0:
         print(f'wall ahead (vision only): {vision_wall:.3f} m   ({net_ms:.0f} ms per guess)')
 
-    # 6. run log (analysis only; records what happened on this step, changes nothing)
-    if run_log:
-        run_log.step(dict(
-            step=step, sim_time=robot.getTime(),
-            action='turn' if left_cmd != right_cmd else 'forward',
-            turn_dir=turn_direction if left_cmd != right_cmd else 0, turn_steps_left=turn_steps_left,
-            turn_reason=turn_reason, steer='depth' if STEER_WITH_DEPTH else 'camera',
-            left_cmd=left_cmd, right_cmd=right_cmd,
-            vision_wall_m=vision_wall, depth_wall_m=nearest_wall if HAS_DEPTH else None, too_close=too_close,
-            scan_vs_depth_cm=scan_vs_depth_cm,
-            net_agree_pct=100 * agree if agree is not None and robot_level else None, robot_level=robot_level,
-            bottom_ratio=bottom_ratio, net_ms=net_ms,
-            image_change=image_change,
-            pairs_saved=pairs_saved,
-        ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
-        show('maze map', run_log.live_image())
-
-    # 7. check dead reckoning against the true pose (analysis only)
+    # 6. check dead reckoning and the map against the truth (analysis only)
     pos, ori = self_node.getPosition(), self_node.getOrientation()
     true_heading = math.atan2(ori[3], ori[0])
     if start is None:
@@ -297,6 +362,9 @@ while robot.step(TIME_STEP) != -1:
     if prev_true_heading is not None:
         true_turned += abs(wrap(true_heading - prev_true_heading))
     prev_true_heading = true_heading
+    odo_err_cm = 100 * math.hypot(odo_cmd.x - true_x, odo_cmd.y - true_y)
+    odo_err_deg = math.degrees(wrap(odo_cmd.heading - true_h))
+    map_ok_pct = None
     if step % 32 == 0:
         for name, o in (('commanded', odo_cmd), ('encoders ', odo_enc)):
             err_cm = 100 * math.hypot(o.x - true_x, o.y - true_y)
@@ -310,12 +378,42 @@ while robot.step(TIME_STEP) != -1:
             wx = sx + walls[:, 0] * math.cos(sh) - walls[:, 1] * math.sin(sh)
             wy = sy + walls[:, 0] * math.sin(sh) + walls[:, 1] * math.cos(sh)
             off = distance_to_walls(np.stack([wx, wy], axis=1), run_log.boxes, run_log.arena)
+            map_ok_pct = 100 * np.mean(off <= 0.03)
             print(f'map: {occ_map.known_area():.2f} m2 known, {len(walls)} wall squares, '
-                  f'{100 * np.mean(off <= 0.03):.0f}% within 3 cm of a real wall '
-                  f'(median {100 * np.median(off):.1f} cm)')
+                  f'{map_ok_pct:.0f}% within 3 cm of a real wall (median {100 * np.median(off):.1f} cm)')
+        cv2.imwrite(os.path.join(run_log.dir, 'map.png'),
+                    occ_map.draw_all(odo_cmd.x, odo_cmd.y, odo_cmd.heading, path))
+        cv2.imwrite(os.path.join(run_log.dir, 'map_vs_truth.png'), run_log.map_vs_truth(
+            occ_map.logodds, occ_map_cell, start, (odo_cmd.x, odo_cmd.y, odo_cmd.heading), path))
+        np.savez_compressed(os.path.join(run_log.dir, 'map.npz'), logodds=occ_map.logodds.astype(np.float16),
+                            odo=np.array([odo_cmd.x, odo_cmd.y, odo_cmd.heading]), start_true=np.array(start),
+                            path=np.array(path if path else np.zeros((0, 2))),
+                            done=np.array(sorted(done_frontiers)).reshape(-1, 2), sim_time=robot.getTime())
+
+    # 7. run log (analysis only; records what happened on this step, changes nothing)
+    if run_log:
+        run_log.step(dict(
+            step=step, sim_time=robot.getTime(),
+            action='turn' if left_cmd != right_cmd else 'forward',
+            turn_dir=turn_direction if left_cmd != right_cmd else 0, turn_steps_left=turn_steps_left,
+            turn_reason=turn_reason, steer='depth' if STEER_WITH_DEPTH else 'camera',
+            left_cmd=left_cmd, right_cmd=right_cmd,
+            vision_wall_m=vision_wall, depth_wall_m=nearest_wall if HAS_DEPTH else None, too_close=too_close,
+            scan_vs_depth_cm=scan_vs_depth_cm,
+            net_agree_pct=100 * agree if agree is not None and robot_level else None, robot_level=robot_level,
+            bottom_ratio=bottom_ratio, net_ms=net_ms,
+            image_change=image_change,
+            nav_state=nav_state, odo_x=odo_cmd.x, odo_y=odo_cmd.y, odo_heading_rad=odo_cmd.heading,
+            odo_err_cm=odo_err_cm, odo_err_deg=odo_err_deg, map_known_m2=occ_map.known_area(),
+            map_wall_ok_pct=map_ok_pct, plan_points=len(path) if path else 0,
+            pairs_saved=pairs_saved,
+        ), (scan_angle, scan_dist, scan_hit), teacher, img_bgr, net_colors)
+        show('maze map', run_log.live_image())
 
     if not BATCH:
         cv2.waitKey(1)
 
 if run_log:
     run_log.close()
+if MAX_SIM_TIME:
+    robot.simulationQuit(0)
