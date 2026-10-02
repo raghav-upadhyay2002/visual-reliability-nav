@@ -14,6 +14,7 @@ from camera_scan import camera_scan, draw_scan
 from run_log import RunLog
 from odometry import Odometry
 from occupancy_map import OccupancyMap
+from heading_fix import HeadingFix
 from run_log import distance_to_walls
 
 robot = Supervisor()
@@ -124,6 +125,7 @@ right_sensor.enable(TIME_STEP)
 odo_cmd = Odometry()          # estimate A: from the speeds we commanded
 odo_enc = Odometry()          # estimate B: from the wheel encoders
 occ_map = OccupancyMap()
+heading_fix = HeadingFix()
 prev_enc = None
 prev_gray = None              # small grey copy of the previous camera picture
 left_cmd = right_cmd = 0.0    # speeds set on the previous step (none yet)
@@ -189,6 +191,7 @@ while robot.step(TIME_STEP) != -1:
     vision_wall = np.percentile(column_dist, 10, method='lower')
 
     scan_angle, scan_dist, scan_hit = camera_scan(guess, CAM_HEIGHT, CAM_PITCH, camera.getFov())
+    odo_cmd.heading += heading_fix.correction(odo_cmd.heading, scan_angle, scan_dist, scan_hit)
     occ_map.add_scan(odo_cmd.x, odo_cmd.y, odo_cmd.heading, scan_angle, scan_dist, scan_hit)
     show('map', occ_map.draw(odo_cmd.x, odo_cmd.y, odo_cmd.heading))
     show('camera scan', draw_scan(scan_angle, scan_dist, scan_hit))
