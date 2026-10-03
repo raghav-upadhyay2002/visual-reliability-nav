@@ -10,7 +10,8 @@ import numpy as np
 CELL = 0.02          # m per square
 SIZE = 8.0           # m, the map covers SIZE x SIZE with the start in the middle
 WALL_RANGE = 0.35    # m, only beams that hit a wall this close mark a wall (accurate to ~1 cm)
-FREE_RANGE = 0.50    # m, beams mark floor up to here at most
+FREE_RANGE = 1.50    # m, beams mark floor up to here at most (far floor counts less, see add_scan)
+VIEW_RANGE = 1.50    # m, squares the camera looked at up to here count as 'seen' (the ball is found that far)
 FREE_MARGIN = 0.03   # m, stop marking floor this short of a seen wall
 CAM_FORWARD = 0.03   # m, camera sits this far in front of the robot centre
 HIT, MISS = 0.85, -0.4   # how much one observation adds (wall) or removes (floor)
@@ -21,6 +22,7 @@ class OccupancyMap:
     def __init__(self):
         self.n = int(SIZE / CELL)
         self.logodds = np.zeros((self.n, self.n), np.float32)   # 0 = unknown, + = wall, - = floor
+        self.seen = np.zeros((self.n, self.n), bool)              # the camera has looked at this square
 
     def cell(self, x, y):
         """map square (row, col) of a point; row grows with y, col grows with x"""
@@ -33,28 +35,44 @@ class OccupancyMap:
         cam_y = y + CAM_FORWARD * math.sin(heading)
         bearing = heading - angle                       # scan angles are + to the right
 
-        # floor: points every half square along each beam, up to the free length
-        free_len = np.where(hit, dist - FREE_MARGIN, dist)
-        free_len = np.clip(free_len, 0, FREE_RANGE)
-        steps = np.arange(0, FREE_RANGE, CELL / 2)
+        # points every half square along each beam
+        steps = np.arange(0, VIEW_RANGE, CELL / 2)
         along = steps[None, :] * np.ones((len(angle), 1))
-        keep = along <= free_len[:, None]
-        fx = cam_x + along * np.cos(bearing)[:, None]
-        fy = cam_y + along * np.sin(bearing)[:, None]
-        free = set(zip(*self.cell(fx[keep], fy[keep])))
+        px = cam_x + along * np.cos(bearing)[:, None]
+        py = cam_y + along * np.sin(bearing)[:, None]
+        rows, cols = self.cell(px, py)
+        inside = (rows >= 0) & (rows < self.n) & (cols >= 0) & (cols < self.n)
+
+        # seen: everything the camera looked at, up to the wall it hit (or VIEW_RANGE). The ball would
+        # have been spotted there, so exploration doesn't need to drive into it.
+        view_len = np.where(hit, dist + CELL, VIEW_RANGE)
+        look = inside & (along <= view_len[:, None])
+        self.seen[rows[look], cols[look]] = True
+
+        # floor: up to a little short of the wall (more margin far away, where the scan is less exact);
+        # far floor counts less, so a close look can still overrule it
+        free_len = np.where(hit, dist - FREE_MARGIN - 0.05 * np.maximum(dist - 0.35, 0), dist)
+        free_len = np.clip(free_len, 0, FREE_RANGE)
+        keep = inside & (along <= free_len[:, None])
+        idx = rows[keep] * self.n + cols[keep]
+        weight = np.minimum(1.0, 0.5 / np.maximum(along[keep], 1e-3))
+        order = np.argsort(-weight)                     # each square once, with its largest weight
+        idx, first = np.unique(idx[order], return_index=True)
+        free_weight = dict(zip(idx.tolist(), weight[order][first].tolist()))
 
         # wall: the end point of every close hit
         near = hit & (dist <= WALL_RANGE)
-        wx = cam_x + dist[near] * np.cos(bearing[near])
-        wy = cam_y + dist[near] * np.sin(bearing[near])
-        walls = set(zip(*self.cell(wx, wy)))
+        wr, wc = self.cell(cam_x + dist[near] * np.cos(bearing[near]), cam_y + dist[near] * np.sin(bearing[near]))
+        ok = (wr >= 0) & (wr < self.n) & (wc >= 0) & (wc < self.n)
+        walls = set((wr[ok] * self.n + wc[ok]).tolist())
 
-        free -= walls                                   # a square seen as wall this step is not floor
-        for squares, change in ((free, MISS), (walls, HIT)):
-            if squares:
-                r, c = np.array(list(squares)).T
-                ok = (r >= 0) & (r < self.n) & (c >= 0) & (c < self.n)
-                self.logodds[r[ok], c[ok]] += change
+        for k in walls:                                 # a square seen as wall this step is not floor
+            free_weight.pop(k, None)
+        if free_weight:
+            k = np.array(list(free_weight.keys()))
+            self.logodds.flat[k] += MISS * np.array(list(free_weight.values()), np.float32)
+        if walls:
+            self.logodds.flat[np.array(list(walls))] += HIT
         np.clip(self.logodds, -LIMIT, LIMIT, out=self.logodds)
 
     def clear_footprint(self, x, y, radius=0.045):

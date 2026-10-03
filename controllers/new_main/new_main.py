@@ -14,7 +14,7 @@ from camera_scan import camera_scan, draw_scan, wall_floor_boundary
 from run_log import RunLog
 from odometry import Odometry
 from occupancy_map import OccupancyMap, CELL as occ_map_cell
-from explorer import plan_to_frontier, plan_to_point, follow_path, draw_path, plan_cells_near, line_is_clear
+from explorer import plan_to_frontier, plan_to_point, follow_path, draw_path, plan_cells_near, line_is_clear, is_frontier, plan_to_best_frontier
 from ball import find_ball, BallSize, DEFAULT_RADIUS
 from trial_judge import TrialJudge
 from run_log import distance_to_walls
@@ -57,11 +57,13 @@ down= np.sin(CAM_PITCH) + np.cos(CAM_PITCH)*rows/f
 floor_depth= np.where(down>0, CAM_HEIGHT/down, np.inf)
 
 
-FORWARD_SPEED = 0.5 * MAX_SPEED
-TURN_SPEED = 0.3 * MAX_SPEED
+FORWARD_SPEED = float(os.environ.get('NAV_FORWARD', 0.5 * MAX_SPEED))
+FAST_SPEED = float(os.environ.get('NAV_FAST', 5.8))   # rad/s on straight stretches of a planned path (motor limit 6.28)
+TURN_SPEED = float(os.environ.get('NAV_TURN', 0.3 * MAX_SPEED))
 WALL_TOO_CLOSE = 0.08
 VISION_TOO_CLOSE = 0.09
 NAV_MODE = os.environ.get('NAV_MODE', 'explore')   # 'explore' (drive to unknown areas) or 'wander' (old random driving)
+MAX_MAP_RELAX = 3                                   # times the walls may be weakened when exploring finds no ball
 LOOK_AROUND_STEPS = 80                              # first ~5 s: one full turn on the spot to see around
 REPLAN_EVERY = 16                                   # steps between new plans (~1 s)
 SETTLE_STEPS = 10           # first ~0.6 s: stand still -- the robot is still settling onto the floor and can't turn yet
@@ -161,6 +163,8 @@ nav_state = prev_nav_state = ''   # what the robot is doing: settle, look around
 wall_side = 0                     # turn direction kept while a wall is too close (no flip-flopping)
 blocked_steps = 0                 # how long a wall has been too close in a row
 backup_left = 0                   # steps of backing up still to do
+map_relaxed = 0                   # how often the map's walls were weakened after running out of frontiers
+frontier_goal = None              # the frontier the robot is driving to (kept until reached or seen past)
 done_frontiers = set()            # planning squares of frontiers already visited (never chosen as a goal again)
 ball_xy = None                    # where the robot thinks the ball is (its own map frame), once seen
 ball_est = None                   # estimated distance robot centre -> ball centre
@@ -190,13 +194,7 @@ def ramp(current, target, max_change=MAX_WHEEL_CHANGE):
 
 
 while robot.step(TIME_STEP) != -1:
-    if judge:                                        # trial over? (checked first, like maze_nav)
-        outcome = judge.check(robot.getTime())
-        if outcome and (END_TRIAL or outcome == 'timeout'):
-            print(f'TRIAL OUTCOME: {outcome} at {robot.getTime():.1f} s (distance to the ball start '
-                  f'{100 * judge.dist:.2f} cm)')
-            break
-    elif MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
+    if not judge and MAX_SIM_TIME and robot.getTime() >= MAX_SIM_TIME:
         print(f'time limit reached ({MAX_SIM_TIME:.0f} s of sim time)')
         break
     step += 1
@@ -364,7 +362,8 @@ while robot.step(TIME_STEP) != -1:
     elif ball_xy is not None and ball_route_ok:
         # ball seen before and the map has a route to it: follow the route
         nav_state = 'to ball'
-        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED) if path else None
+        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED,
+                             fast_speed=FAST_SPEED) if path else None
         if wheels is None and ball is None and math.hypot(ball_xy[0] - odo_cmd.x, ball_xy[1] - odo_cmd.y) < 0.15:
             # at the remembered spot but the ball is not in view (a glimpse was misjudged, or the ball is
             # not where it seemed): turn on the spot to look for it; after a full turn, forget the spot
@@ -375,14 +374,18 @@ while robot.step(TIME_STEP) != -1:
             search_steps += 1
             if search_steps > LOOK_AROUND_STEPS:
                 ball_xy, ball_xy_good, search_steps = None, False, 0
-        elif wheels is None:                        # path ended or no path: face the ball
+        elif wheels is None:                        # path ended or no path: face the ball and creep to it
             path, path_to_ball = None, False
-            angle = wrap(math.atan2(ball_xy[1] - odo_cmd.y, ball_xy[0] - odo_cmd.x) - odo_cmd.heading)
+            if ball is not None:                    # in view: aim at what the camera sees
+                angle = -ball['bearing']
+            else:
+                angle = wrap(math.atan2(ball_xy[1] - odo_cmd.y, ball_xy[0] - odo_cmd.x) - odo_cmd.heading)
             if abs(angle) > 0.3:
                 side = 1 if angle > 0 else -1
                 target_left, target_right = -side * TURN_SPEED, side * TURN_SPEED
-            else:
-                target_left = target_right = 0.5 * FORWARD_SPEED
+            else:                                   # keep steering at it while creeping (not just straight)
+                target_left = 0.5 * FORWARD_SPEED - TURN_SPEED * angle
+                target_right = 0.5 * FORWARD_SPEED + TURN_SPEED * angle
         else:
             target_left, target_right = wheels
         if too_close and target_left > 0 and target_right > 0:   # never drive straight into a close wall
@@ -399,19 +402,38 @@ while robot.step(TIME_STEP) != -1:
         # explore: drive to the nearest edge of the unknown
         path_to_ball = False
         if path is None or step % REPLAN_EVERY == 0:
-            path = plan_to_frontier(occ_map, odo_cmd.x, odo_cmd.y, ignore=done_frontiers)
+            # keep driving to the same frontier while it is still one (switching goals every replan made
+            # the robot zig-zag between nearby frontiers); pick a new one when it is seen past or unreachable
+            path = None
+            if frontier_goal is not None and is_frontier(occ_map, *frontier_goal):
+                path = plan_to_point(occ_map, odo_cmd.x, odo_cmd.y, *frontier_goal, reach=0.06)
+            if path is None:
+                path = plan_to_best_frontier(occ_map, odo_cmd.x, odo_cmd.y, odo_cmd.heading, ignore=done_frontiers)
             if path is None:                     # nothing farther away: also try frontiers close by
                 path = plan_to_frontier(occ_map, odo_cmd.x, odo_cmd.y, min_distance=0.06, ignore=done_frontiers)
-        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED) if path else None
+            frontier_goal = path[-1] if path else None
+        wheels = follow_path(path, odo_cmd.x, odo_cmd.y, odo_cmd.heading, FORWARD_SPEED, TURN_SPEED,
+                             fast_speed=FAST_SPEED) if path else None
         if wheels is None:
             if path:                             # goal reached: never pick this spot again
                 done_frontiers |= plan_cells_near(occ_map, *path[-1])
+            frontier_goal = None
             path = None                          # goal reached, or nothing reachable: look around
             no_plan_steps += 1
             wall_side = blocked_steps = 0
             if no_plan_steps <= LOOK_AROUND_STEPS:
                 nav_state = 'no plan'
                 target_left, target_right = -TURN_SPEED, TURN_SPEED
+            elif map_relaxed < MAX_MAP_RELAX:
+                # nothing left to explore, but no ball: some 'walls' on the map are probably wrong (a wall
+                # end smeared across an opening closes a passage). Weaken all walls and forget the visited
+                # frontiers: real walls come back as soon as the camera sees them again, false ones don't
+                nav_state = 'relax map'
+                occ_map.logodds[occ_map.logodds > 0] *= 0.3
+                done_frontiers.clear()
+                no_plan_steps = 0
+                map_relaxed += 1
+                target_left = target_right = 0.0
             else:
                 nav_state = 'explored'
                 target_left = target_right = 0.0
@@ -538,6 +560,11 @@ while robot.step(TIME_STEP) != -1:
                             path=np.array(path if path else np.zeros((0, 2))),
                             done=np.array(sorted(done_frontiers)).reshape(-1, 2), sim_time=robot.getTime())
 
+    # trial over? (maze_nav's rules, see trial_judge.py). maze_nav checks at the top of its loop; here it is
+    # checked at the end, so this step's row is still written. Nothing has moved since the camera picture
+    # of this step (the simulator only advances in robot.step), so the outcome is exactly the same.
+    outcome = judge.check(robot.getTime()) if judge else None
+
     # 7. run log (analysis only; records what happened on this step, changes nothing)
     if run_log:
         run_log.step(dict(
@@ -564,6 +591,10 @@ while robot.step(TIME_STEP) != -1:
 
     if not BATCH:
         cv2.waitKey(1)
+    if outcome and (END_TRIAL or outcome == 'timeout'):
+        print(f'TRIAL OUTCOME: {outcome} at {robot.getTime():.1f} s (distance to the ball start '
+              f'{100 * judge.dist:.2f} cm)', flush=True)
+        break
     if at_ball_steps == 16:
         print(f'at the ball after {robot.getTime():.1f} s (the robot thinks so; ball radius measured '
               f'{100 * radius_now:.2f} cm)')
@@ -573,7 +604,7 @@ while robot.step(TIME_STEP) != -1:
             outcome = judge.check(robot.getTime()) or judge.outcome or 'timeout'
             judge.outcome = judge.outcome or outcome
             judge.outcome_time = judge.outcome_time or robot.getTime()
-            print(f'TRIAL OUTCOME: {judge.outcome} (robot stopped; distance to the ball start {100 * judge.dist:.2f} cm)')
+            print(f'TRIAL OUTCOME: {judge.outcome} (robot stopped; distance to the ball start {100 * judge.dist:.2f} cm)', flush=True)
             break
 
 if run_log:
