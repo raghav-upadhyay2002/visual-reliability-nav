@@ -1,0 +1,50 @@
+Index of the log folders made while verifying 9f (2026-10-02). Not read by any program. Safe to delete when you are done.
+Mode A = trial ends the moment the true distance < 10 cm (default for timed runs). Mode B = NAV_END_ON_SUCCESS=0: the robot has to stop by itself.
+All runs: NAV_MAX_TIME=300 (the controller ends the run itself). 'nm_' = temporary copy of the train maze with controller new_main.
+The repeat set reproduced the first set exactly (same times, same distances): the simulation is deterministic on this machine.
+
+== first set (shipped 9f code)
+  learn_05           mode A  learn_05_20261002_041146
+  learn_02           mode A  learn_02_20261002_041148
+  learn_06           mode A  learn_06_20261002_041157
+  nm_train_maze_05   mode A  nm_train_maze_05_20261002_041246
+  nm_train_maze_09   mode A  nm_train_maze_09_20261002_041252
+  nm_train_maze_10   mode A  nm_train_maze_10_20261002_041257
+  nm_train_maze_12   mode A  nm_train_maze_12_20261002_041337
+  learn_05           mode B  learn_05_20261002_041342
+  learn_02           mode B  learn_02_20261002_041349
+  learn_06           mode B  learn_06_20261002_041458
+  nm_train_maze_05   mode B  nm_train_maze_05_20261002_041504
+  nm_train_maze_09   mode B  nm_train_maze_09_20261002_041510
+  nm_train_maze_10   mode B  nm_train_maze_10_20261002_041547
+  nm_train_maze_12   mode B  nm_train_maze_12_20261002_041553
+  learn_04           mode A  learn_04_20261002_041559
+  learn_03           mode A  learn_03_20261002_041707
+  learn_10           mode A  learn_10_20261002_041713
+  learn_11           mode A  learn_11_20261002_041719
+  learn_01           mode A  learn_01_20261002_042018
+  learn_07           mode A  learn_07_20261002_042024
+  learn_08           mode A  learn_08_20261002_042030
+  learn_09           mode A  learn_09_20261002_042404
+
+== repeat set (identical results)
+  learn_05           mode B  learn_05_20261002_042312
+  learn_02           mode B  learn_02_20261002_042318
+  learn_06           mode B  learn_06_20261002_042323
+  nm_train_maze_05   mode B  nm_train_maze_05_20261002_042450
+  nm_train_maze_09   mode B  nm_train_maze_09_20261002_042455
+  nm_train_maze_10   mode B  nm_train_maze_10_20261002_042500
+  nm_train_maze_12   mode B  nm_train_maze_12_20261002_042638
+  learn_05           mode A  learn_05_20261002_042645
+  learn_02           mode A  learn_02_20261002_042651
+  learn_06           mode A  learn_06_20261002_042901
+  nm_train_maze_05   mode A  nm_train_maze_05_20261002_042905
+  nm_train_maze_09   mode A  nm_train_maze_09_20261002_042910
+  nm_train_maze_10   mode A  nm_train_maze_10_20261002_043004
+  nm_train_maze_12   mode A  nm_train_maze_12_20261002_043009
+
+== other
+  learn_02 untimed (no NAV_MAX_TIME, killed after 75 s wall): learn_02_20261002_042816
+  learn_11_PROTOTYPE_route_fix_20261002_042348: learn_11 with the prototype 'no route to the ball -> keep exploring' fix (success at 108 s).
+  learn_11_20261002_041719: learn_11 with the shipped 9f code: robot stuck from ~60 s to the 300 s limit (never reached the ball).
+  The other 22 prototype runs are in the scratchpad (proto_logs), not here.
