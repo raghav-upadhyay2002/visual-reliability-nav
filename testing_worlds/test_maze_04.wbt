@@ -184,19 +184,7 @@ E-puck {
   customData "grid_size=7;cell_size=0.35;wall_color=0.37,0.8,0.2;floor_color=0.58,0.62,0.7;target_cell=0,0;target_mode=handspec_terminus;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|0:5|0:6|1:2|1:3;canon_start=0,6;canon_target=0,0;canon_heading=4.71239;swap_heading=1.5708;start1=1,3,0.0;start2=1,2,0.0;start3=0,4,4.71239"
   camera_width 256
   camera_height 192
-  # Wider than the proto default (0.84 rad / ~48deg), so a bit more of each
-  # side wall is visible in frame -- helps the color-fraction zone split see
-  # more context, not just a narrow forward sliver. Raised again to 1.4 after
-  # the color-fraction detector was found saturating near-solid-wall (~1.0)
-  # for most of a trial back when cells were 0.15m. Cells are now 0.5m (see
-  # DEFAULT_CELL), which changes the close-range geometry this was tuned
-  # against -- still unconfirmed against a fresh run at the new scale; check
-  # center_density in the CSV log actually ramps instead of saturating.
   camera_fieldOfView 1.4
-  # Pitched down (positive angle around Y, per the E-puck proto's own
-  # "linear camera mode" reference) so the wall/floor boundary stays in
-  # frame at close range -- level-mounted, the view saturates to all-wall
-  # regardless of true distance. Not yet empirically tuned to an exact angle.
   camera_rotation 0 1 0 0.3
   turretSlot [
     Camera {
