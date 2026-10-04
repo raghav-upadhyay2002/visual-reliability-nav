@@ -1,21 +1,3 @@
-"""Records what the robot senses: a CSV of the proximity sensors plus every front-camera picture as a PNG,
-in one folder per run:  controllers/new_main/logs/<world>_<date>_<time>/
-    sensors.csv     one row per step: sim_time_s, step, ps0 ... ps7, image
-    images/         the pictures, 000000.png, 000001.png, ... (the image column names the one saved for that row)
-    run_info.json   world, time step, picture size
-
-Use in new_main.py:
-    from sensor_logger import SensorLogger
-    LOGGER = True                                    # True = record, False = record nothing at all
-    log = SensorLogger(Robot, timeStep, LOGGER)
-    while Robot.step(timeStep) != -1:
-        log.step()
-    log.close()
-
-With LOGGER = False nothing happens: no folder, no files, no sensors enabled by the logger.
-It only reads sensors and writes files; it never changes how the robot drives.
-"""
-
 import csv
 import json
 import os

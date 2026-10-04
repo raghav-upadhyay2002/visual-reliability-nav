@@ -5,7 +5,7 @@ import cv2
 import csv
 from sensor_logger import SensorLogger
 
-LOGGER = True   # True = record sensors and pictures, False = record nothing
+LOGGER = False   # True = record sensors and pictures, False = record nothing
 
 Robot = Supervisor()
 timeStep = int(Robot.getBasicTimeStep())
@@ -15,14 +15,15 @@ Camera.enable(timeStep)
 width = Camera.getWidth()
 height = Camera.getHeight()
 
-for i in range(8):
-    sensor_name= f"ps{i}"
-    sensor = Robot.getDevice(sensor_name)
-    sensor.enable(timeStep)
+
+
+lidar = Robot.getDevice("lidar")
+lidar.enable(timeStep)
+
 
 log = SensorLogger(Robot, timeStep, LOGGER)
 
-collsion_threshold = 180
+
 
 left_motor = Robot.getDevice("left wheel motor")
 right_motor = Robot.getDevice("right wheel motor")
@@ -33,21 +34,27 @@ right_motor.setPosition(float('inf'))
 left_motor.setVelocity(3.0)
 right_motor.setVelocity(3.0)
 
-
+# TEMPORARY CODE (temp_run_logs): read-only ground-truth run logger, never drives the robot.
+# Remove this block, the two "TEMPORARY" lines below, and delete the temp_run_logs folder when done.
+try:
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'temp_run_logs'))
+    from temp_run_logger import TempRunLogger
+    temp_log = TempRunLogger(Robot, timeStep, settings=globals())
+except Exception as e:      # folder deleted or logger failed: new_main runs exactly as before
+    print('TEMP run logger is off:', repr(e))
+    temp_log = None
 
 
 while Robot.step(timeStep) != -1:
     log.step()
+    if temp_log: temp_log.step()    # TEMPORARY CODE (temp_run_logs)
 
     image = Camera.getImage()
     img_bgra= np.frombuffer(image, np.uint8).reshape((height, width, 4))
     img_bgr= cv2.cvtColor( img_bgra, cv2.COLOR_BGRA2BGR)
 
-    print("Sensor values:")
-    for i in range(8):
-        print(f"ps{i}: {Robot.getDevice(f'ps{i}').getValue()}")
-        if Robot.getDevice(f'ps{i}').getValue() > collsion_threshold:
-            print(f"Collision detected on sensor ps{i}!")
+
             
 
 
@@ -55,6 +62,7 @@ while Robot.step(timeStep) != -1:
     cv2.waitKey(1)
 
 log.close()
+if temp_log: temp_log.close()       # TEMPORARY CODE (temp_run_logs)
 
 
 

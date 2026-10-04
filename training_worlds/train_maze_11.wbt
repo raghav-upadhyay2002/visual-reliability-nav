@@ -218,7 +218,7 @@ E-puck {
   window "<generic>"
   translation -0.175 -0.17500000000000004 0.0248092
   rotation 0 0 1 4.71239
-  controller "maze_nav"
+  controller "new_main"
   supervisor TRUE
   customData "grid_size=5;cell_size=0.35;wall_color=0.2,0.8,0.26;floor_color=0.58,0.62,0.7;target_cell=2,2;target_mode=handspec_side_branch;wall_height=0.3;valid_cells=0:0|0:1|0:2|0:3|0:4|1:0|1:2|1:3|2:0|2:1|2:2|3:0;canon_start=0,4;canon_target=2,2;canon_heading=4.71239;swap_heading=0.0;start1=2,1,4.71239;start2=0,0,1.5708;start3=0,2,3.14159"
   camera_width 256
@@ -241,6 +241,18 @@ E-puck {
       fieldOfView 0.84
       width 256
       height 192
+    }
+    Lidar {
+      name "lidar"
+      translation 0 0 0.02
+      horizontalResolution 360
+      fieldOfView 6.2832
+      numberOfLayers 1
+      near 0.01
+      minRange 0.01
+      maxRange 4
+      type "fixed"
+      noise 0
     }
   ]
 }
