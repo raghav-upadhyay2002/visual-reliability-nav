@@ -6,12 +6,15 @@ import csv
 from sensor_logger import SensorLogger
 
 LOGGER = False   # True = record sensors and pictures, False = record nothing
+COLLECT = False  # True = do not drive: collect random-colour / random-pose image + mask samples (collector.py), then quit
 
 Robot = Supervisor()
 timeStep = int(Robot.getBasicTimeStep())
 
 Camera = Robot.getDevice("camera")
 Camera.enable(timeStep)
+Camera.recognitionEnable(timeStep)
+Camera.enableRecognitionSegmentation()
 width = Camera.getWidth()
 height = Camera.getHeight()
 
@@ -30,6 +33,10 @@ right_motor = Robot.getDevice("right wheel motor")
 
 left_motor.setPosition(float('inf'))
 right_motor.setPosition(float('inf'))
+
+if COLLECT:
+    from collector import collect
+    collect(Robot, timeStep)    # never returns: stops the wheels, collects, quits Webots
 
 left_motor.setVelocity(3.0)
 right_motor.setVelocity(3.0)
