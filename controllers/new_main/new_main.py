@@ -1,12 +1,15 @@
 from controller import Supervisor
 import math
+import os
 import numpy as np
 import cv2
 import csv
 from sensor_logger import SensorLogger
 
 LOGGER = False   # True = record sensors and pictures, False = record nothing
-COLLECT = False  # True = do not drive: collect random-colour / random-pose image + mask samples (collector.py), then quit
+# Collect random-colour / random-pose image + mask samples instead of driving (collector.py), then quit Webots.
+# Off by default. Switch it on with the environment variable NAV_COLLECT=1, so this file (and the git tree) stays unchanged.
+COLLECT = os.environ.get('NAV_COLLECT') == '1'
 
 Robot = Supervisor()
 timeStep = int(Robot.getBasicTimeStep())

@@ -2,7 +2,7 @@
 
 The robot does NOT drive. For each sample it recolours the maze at random, teleports to a random free spot facing a
 random direction, waits for the camera to update, and saves the camera picture, its segmentation mask and one row of
-information. After N_SAMPLES samples it quits Webots.
+information. After N_CORRIDOR + N_OFF_CORRIDOR samples it quits Webots.
 
 One folder per maze per run:  controllers/new_main/logs/collect_<world>_<date>_<time>/
     images/000000.png ...   camera picture
@@ -11,15 +11,18 @@ One folder per maze per run:  controllers/new_main/logs/collect_<world>_<date>_<
     run_info.json           world, split, seed, settings, git commit, counts, timing, how the run ended
 
 samples.csv columns:
-    sample, world, split, x, y, heading_rad, nearest_wall_m, near_wall, wall_rgb, floor_rgb, image, mask
+    sample, world, split, x, y, heading_rad, nearest_wall_m, near_wall, in_corridor, wall_rgb, floor_rgb, image, mask
 x, y, heading_rad (0..2pi) and nearest_wall_m are the pose read back AFTER the settle steps; near_wall = 1 when
-nearest_wall_m <= NEAR_MAX_M. wall_rgb / floor_rgb = the colour written into the appearance fields ("r g b", 0..1);
+nearest_wall_m <= NEAR_MAX_M (measured, so an "anywhere" sample can be near too); in_corridor = 1 when the sample was
+placed in a corridor cell, 0 when in a non-corridor cell (the class it was drawn from). wall_rgb / floor_rgb = the colour written into the appearance fields ("r g b", 0..1);
 for textured appearances (colorOverride) that tints the texture, it is not the final pixel colour.
 Pose and distance columns are for analysis only, never model input.
 
-Where the robot is put: CORRIDOR_FRACTION (85%) of the samples go in a random spot inside a corridor cell (the world's
-valid_cells, read from the E-puck's customData), the rest in non-corridor cells. Half of each are near a wall (4.5-15 cm),
-half farther. The shares are exact (see _schedule), and the 4.5 cm wall limit applies everywhere.
+Where the robot is put: N_CORRIDOR (400) samples in a random spot inside a corridor cell (the world's valid_cells, read from
+the E-puck's customData) plus N_OFF_CORRIDOR (70) in non-corridor cells, as separate counts, so a "without off-corridor"
+model can train on exactly the corridor samples and a "with" model on a fixed mix of the same total size. Within each
+class, NEAR_FRACTION (half) are drawn 4.5-15 cm from a wall and the other half anywhere in the cell (at least 4.5 cm from
+a wall). The counts are exact (see _schedule), and the 4.5 cm wall limit applies everywhere.
 Which worlds may be collected is decided by splits.json (train / val). The test split and unknown worlds are refused.
 Seed = zlib.crc32(world name), so running a maze again gives the same samples.
 """
@@ -40,12 +43,14 @@ import cv2
 import numpy as np
 
 # ---- settings (also written into every run_info.json) ----
-N_SAMPLES = int(os.environ.get('COLLECT_SAMPLES', '400'))   # the env var is only for small test runs; normal runs use 400
+N_CORRIDOR = int(os.environ.get('COLLECT_CORRIDOR', '400'))          # samples placed in corridor cells
+N_OFF_CORRIDOR = int(os.environ.get('COLLECT_OFF_CORRIDOR', '70'))   # samples placed in non-corridor cells (the env vars are only for small test runs)
+N_SAMPLES = N_CORRIDOR + N_OFF_CORRIDOR
 SETTLE_STEPS = 3             # Robot.step() calls after a teleport before the camera is read
 MAX_MOVE_M = 0.005           # robot moved more than this after the teleport -> physics pushed it -> skip the sample
 MIN_WALL_M = 0.045           # robot centre at least this far from any wall (robot radius is 0.037 m)
-NEAR_MAX_M = 0.15            # even samples: MIN_WALL_M..NEAR_MAX_M from a wall; odd samples: farther than NEAR_MAX_M
-CORRIDOR_FRACTION = 0.85     # share of samples placed in corridor cells (the world's valid_cells); the rest in non-corridor cells
+NEAR_MAX_M = 0.15            # "near" samples are drawn MIN_WALL_M..NEAR_MAX_M from a wall; the others anywhere (>= MIN_WALL_M)
+NEAR_FRACTION = 0.5          # share of each class (corridor / off-corridor) drawn in the near band
 SAT_MAX = 0.9                # random HSV: any hue, saturation 0..SAT_MAX, value VAL_MIN..VAL_MAX
 VAL_MIN, VAL_MAX = 0.3, 0.95
 RED_HUE_DEG, RED_MIN_SAT = 30, 0.25    # redraw hues within RED_HUE_DEG of red if saturation > RED_MIN_SAT (red is the ball's)
@@ -58,7 +63,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_ROOT = os.path.join(HERE, 'logs')
 SPLITS_FILE = os.path.join(HERE, 'splits.json')
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
-COLUMNS = ['sample', 'world', 'split', 'x', 'y', 'heading_rad', 'nearest_wall_m', 'near_wall',
+COLUMNS = ['sample', 'world', 'split', 'x', 'y', 'heading_rad', 'nearest_wall_m', 'near_wall', 'in_corridor',
            'wall_rgb', 'floor_rgb', 'image', 'mask']
 
 
@@ -176,21 +181,18 @@ def _cell_layout(robot_node, arena):
     return dict(grid=grid, cell=cell, corridor=corridor, other=other, valid=sorted(valid))
 
 
-def _schedule(rng, n):
-    """One (near, in_corridor) class per sample slot. Exactly half near / half far, and exactly round(CORRIDOR_FRACTION * n)
-    in corridors, spread evenly over near and far and shuffled by the seeded rng. A skipped attempt redraws a pose for
-    the same slot, so skips never change these shares."""
-    n_corridor = round(CORRIDOR_FRACTION * n)
-    near_idx = [i for i in range(n) if i % 2 == 0]
-    far_idx = [i for i in range(n) if i % 2 == 1]
-    corridor_near = min(len(near_idx), n_corridor // 2 + n_corridor % 2)
-    corridor_far = n_corridor - corridor_near
-    slots = [None] * n
-    for idx, near, k in ((near_idx, True, corridor_near), (far_idx, False, corridor_far)):
-        flags = [True] * k + [False] * (len(idx) - k)
+def _schedule(rng, n_corridor, n_off):
+    """One (near, in_corridor) class per sample slot: exactly n_corridor corridor slots and n_off off-corridor slots, and
+    within each class exactly round(NEAR_FRACTION * n) 'near' slots (the rest are 'anywhere'). Everything is shuffled by
+    the seeded rng, so a stopped run still holds a mix. A skipped attempt redraws a pose for the same slot, so skips
+    never change these counts."""
+    slots = []
+    for in_corridor, n in ((True, n_corridor), (False, n_off)):
+        n_near = round(NEAR_FRACTION * n)
+        flags = [True] * n_near + [False] * (n - n_near)
         rng.shuffle(flags)
-        for i, flag in zip(idx, flags):
-            slots[i] = (near, flag)
+        slots += [(near, in_corridor) for near in flags]
+    rng.shuffle(slots)
     return slots
 
 
@@ -199,7 +201,7 @@ def _pick_pose(rng, arena, walls, near, rects):
         x0, x1, y0, y1 = rng.choice(rects)                  # a random cell of the wanted kind, then a random spot in it
         x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
         d = _nearest_wall_m(x, y, walls, arena)
-        if d < MIN_WALL_M or (d > NEAR_MAX_M) == near:      # near sample: must be <= NEAR_MAX_M; far sample: must be > it
+        if d < MIN_WALL_M or (near and d > NEAR_MAX_M):     # always >= MIN_WALL_M; a 'near' sample must also be <= NEAR_MAX_M
             continue
         return x, y, rng.uniform(0.0, 2.0 * math.pi)
     return None
@@ -247,7 +249,7 @@ def collect(robot, time_step):
 
     seed = zlib.crc32(world.encode('utf-8'))
     rng = random.Random(seed)
-    schedule = _schedule(rng, N_SAMPLES)                    # (near, in_corridor) per sample slot
+    schedule = _schedule(rng, N_CORRIDOR, N_OFF_CORRIDOR)   # (near, in_corridor) per sample slot
     started =time.strftime('%Y-%m-%d %H:%M:%S')
     base = os.path.join(LOG_ROOT, f'collect_{world}_{time.strftime("%Y%m%d_%H%M%S")}')
     folder, n = base, 1
@@ -262,8 +264,14 @@ def collect(robot, time_step):
     info = dict(
         status='running', started=started, folder=folder, world=world, split=split, seed=seed,
         seed_rule='zlib.crc32(world name)', git=_git(), webots_version=_webots_version(), python=sys.version.split()[0],
-        settings=dict(n_samples=N_SAMPLES, settle_steps=SETTLE_STEPS, max_move_m=MAX_MOVE_M, min_wall_m=MIN_WALL_M,
-                      near_max_m=NEAR_MAX_M, corridor_fraction=CORRIDOR_FRACTION, sat_max=SAT_MAX, val_min=VAL_MIN, val_max=VAL_MAX, red_hue_deg=RED_HUE_DEG,
+        collection_switch=dict(
+            how='new_main.py turns collection on only when the environment variable NAV_COLLECT is exactly "1"',
+            NAV_COLLECT=os.environ.get('NAV_COLLECT'),                    # "1" for every real collection run
+            COLLECT_CORRIDOR=os.environ.get('COLLECT_CORRIDOR'),          # None unless the corridor count was overridden
+            COLLECT_OFF_CORRIDOR=os.environ.get('COLLECT_OFF_CORRIDOR')), # None unless the off-corridor count was overridden
+        settings=dict(n_samples=N_SAMPLES, n_corridor=N_CORRIDOR, n_off_corridor=N_OFF_CORRIDOR, settle_steps=SETTLE_STEPS,
+                      max_move_m=MAX_MOVE_M, min_wall_m=MIN_WALL_M, near_max_m=NEAR_MAX_M, near_fraction=NEAR_FRACTION,
+                      near_rule='near = 4.5-15 cm from a wall; the other half of each class = anywhere in the cell, >= 4.5 cm', sat_max=SAT_MAX, val_min=VAL_MIN, val_max=VAL_MAX, red_hue_deg=RED_HUE_DEG,
                       red_min_sat=RED_MIN_SAT, max_pose_tries=MAX_POSE_TRIES, max_attempt_factor=MAX_ATTEMPT_FACTOR,
                       time_step_ms=time_step, picture=dict(width=width, height=height), z_start=z_start),
         scene=dict(wall_count=len(walls), arena={k: v for k, v in arena.items() if k != 'node'},
@@ -279,7 +287,8 @@ def collect(robot, time_step):
         info['result'] = dict(
             samples_saved=done, attempts=counts['attempts'], skipped={k[5:]: v for k, v in counts.items() if k.startswith('skip_')},
             near_wall_saved=counts['near_saved'], far_wall_saved=done - counts['near_saved'],
-            corridor_saved=counts['corridor_saved'], non_corridor_saved=done - counts['corridor_saved'], ended=ended,
+            drawn_as_near=counts['drawn_near'], drawn_as_anywhere=done - counts['drawn_near'],
+            corridor_saved=counts['corridor_saved'], off_corridor_saved=done - counts['corridor_saved'], ended=ended,
             wall_clock_s=round(time.time() - t_start, 2),
             timing_total_s={k: round(v, 3) for k, v in timing.items()},
             timing_ms_per_attempt={k: round(1000 * v / max(counts['attempts'], 1), 2) for k, v in timing.items()})
@@ -293,7 +302,7 @@ def collect(robot, time_step):
     writer = csv.writer(csv_file)
     writer.writerow(COLUMNS)
     csv_file.flush()
-    print(f'collector: {world} ({split}), seed {seed}, {N_SAMPLES} samples -> {folder}')
+    print(f'collector: {world} ({split}), seed {seed}, {N_CORRIDOR} corridor + {N_OFF_CORRIDOR} off-corridor samples -> {folder}')
 
     ended = None
     while counts['saved'] < N_SAMPLES:
@@ -353,13 +362,14 @@ def collect(robot, time_step):
         heading_read = math.atan2(orient[3], orient[0]) % (2.0 * math.pi)
         wall_dist = _nearest_wall_m(px, py, walls, arena)
         writer.writerow([sample, world, split, round(px, 5), round(py, 5), round(heading_read, 5), round(wall_dist, 5),
-                         int(wall_dist <= NEAR_MAX_M), '%.4f %.4f %.4f' % wall_rgb, '%.4f %.4f %.4f' % floor_rgb,
+                         int(wall_dist <= NEAR_MAX_M), int(in_corridor), '%.4f %.4f %.4f' % wall_rgb, '%.4f %.4f %.4f' % floor_rgb,
                          image_name, mask_name])
         csv_file.flush()                                    # every row is on disk at once, so a stopped run keeps everything
         timing['save_files'] += time.perf_counter() - t
         counts['saved'] += 1
         counts['near_saved'] += int(wall_dist <= NEAR_MAX_M)
         counts['corridor_saved'] += int(in_corridor)
+        counts['drawn_near'] += int(near)
         if counts['saved'] % INFO_EVERY == 0:
             write_info()
 

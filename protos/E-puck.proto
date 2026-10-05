@@ -861,6 +861,7 @@ Robot {
       antiAliasing IS camera_antiAliasing
       motionBlur IS camera_motionBlur
       noise IS camera_noise
+      recognition Recognition { segmentation TRUE }
       zoom Zoom {
       }
     }

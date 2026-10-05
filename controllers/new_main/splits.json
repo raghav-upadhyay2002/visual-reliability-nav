@@ -1,0 +1,6 @@
+{
+ "train": ["train_maze_01", "train_maze_04", "train_maze_05", "train_maze_06", "train_maze_09", "train_maze_10",
+           "train_maze_11", "train_maze_12", "train_maze_14", "train_maze_16", "train_maze_18", "train_maze_20"],
+ "val": ["train_maze_02", "train_maze_08", "train_maze_13"],
+ "test": ["test_maze_01", "test_maze_02", "test_maze_03", "test_maze_04", "test_maze_05"]
+}
