@@ -40,3 +40,9 @@ controllers/new_main/logs/
 # Collected perception training data (see controllers/collect_labels/) --
 # large image/label dumps, regenerable by re-running the collector
 perception_data/
+# Floor/wall network training pairs (see controllers/new_main/, LEARN_MAX_PAIRS) -- about
+# 6000 small PNGs, plus tar copies of them. Re-running the collector gives a new random
+# walk, not an identical set. The trained models and check pictures in learn_data/ are
+# small and stay visible to git.
+learn_data/learn_*/
+learn_data/*.tar

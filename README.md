@@ -27,18 +27,51 @@ interactively.
 ## Project structure
 
 ```text
-controllers/maze_nav/   The robot's own controller: vision-based wall/target
-                         detection, navigation logic, visual corruption
-                         (corruption.py), and per-trial CSV logging.
-eval/                    Automated evaluation pipeline -- sweeps the
-                         controller across many (world, corruption,
-                         severity, seed) combinations, headless.
-tools/                   generate_maze_world.py -- generates new maze .wbt
-                         worlds (and matching .svg previews) from a seed.
-training_worlds/         Maze worlds used for training/development (11).
-testing_worlds/          Held-out maze worlds for evaluation (4).
-RESULTS.md               Current baseline results table (success/collision/
-                         timeout rates by corruption type, severity, maze).
+CODE
+controllers/maze_nav/       The baseline robot controller that the paper evaluates: vision-based
+                            wall/target detection, navigation logic, visual corruption
+                            (corruption.py), and per-trial CSV logging.
+controllers/new_main/       The camera-only exploration robot: floor/wall network -> wall scan ->
+                            dead reckoning -> map -> explore -> drive to the red ball.
+                            Its runs are logged under controllers/new_main/logs/ (not in git).
+controllers/collect_labels/ Collects the camera pictures and labels for the perception experiments.
+eval/                       Automated evaluation: sweeps a controller across (world, corruption,
+                            severity, seed) headless; scoring, predictor and figures. Large
+                            generated output goes to eval/results/ (not in git).
+network/                    train_floor_wall.py: trains the floor/wall network (MobileNet) from
+                            the pairs in learn_data/.
+tools/                      Scripts that generate and check maze worlds (.wbt files and .svg previews).
+protos/                     Patched E-puck.proto that every world loads (relative EXTERNPROTO).
+                            Upstream's translucent body-LED shell sat ~5 mm from the front camera
+                            and drew a thin "V" into every front frame; the shell mesh is removed.
+
+WORLDS (Webots .wbt files)
+worlds/train, worlds/val    Current maze sets (48 training, 20 validation), E-puck "V" fixed.
+worlds/sealed_test          26 held-out test mazes. SEALED: never tune on them or run them to debug.
+training_worlds/            15 older training mazes (train_maze_*).
+testing_worlds/             5 held-out test mazes. SEALED.
+
+DATA (large, not in git)
+learn_data/                 Floor/wall training pairs and the trained networks
+                            (floor_wall_mobilenet.pt is the one in use). Git does NOT hold the
+                            models, so keep your own backup copy.
+perception_data/            Collected perception data.
+manual_runs/                Logs and pictures of runs driven by hand.
+
+DOCS
+docs/                       History: RESULTS.md (old baseline results), problem.md (old bug
+                            analysis), a diagnosis report and the old sweep log. They describe the
+                            retired 16-maze set and are kept for reference only.
+docs/new_main_verification/ Run-by-run results (world, outcome, time) of the 9f, 9g and 9h tests.
+
+REMOVED from the folder on 2026-10-03 (all still in git history)
+hard_case_worlds/           held-out hard-case mazes (SEALED)
+learn_worlds/               learn_01..learn_11, the floor/wall training worlds (learn_02 = unseen test)
+perception_worlds/          worlds for the perception data (controllers/collect_labels/ needs them)
+maze_registry.csv           table of the 20-maze set (tools/handspec_mazes.py patches it)
+Restore any of them with:   git checkout archive-before-cleanup-2026-10-03 -- <name>
+(the tag points at commit 764598d). The old new_main run logs and eval/results/ were
+deleted for good; they were not in git.
 ```
 
 ## Running one trial manually (in the Webots IDE)
@@ -123,7 +156,7 @@ without `--sim-timeout`, where the wall-clock kill was the time limit.
 `eval/results_visualization.ipynb` still charts outcomes, but it pools every
 `eval/results/*/summary.jsonl` -- including different baselines and
 ablations -- into one table, so use `report.py` for any per-run number.
-`RESULTS.md` is a hand-curated snapshot plus a written narrative.
+`docs/RESULTS.md` is a hand-curated snapshot plus a written narrative.
 
 ## Maze2 clean-baseline findings
 

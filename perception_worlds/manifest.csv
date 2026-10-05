@@ -1,4 +1,0 @@
-name,maze_seed,size,cell_size,look,wall_color,floor_color,wall_material,floor_material,background,luminosity,shadows,clutter,base_seed
-perc_000,7000,5,0.35,similar,0.11 0.276 0.418,0.075 0.209 0.328,matte_paint,cement_tiles,stadium,1.15,False,0,7
-perc_001,7001,6,0.35,similar,0.478 0.411 0.412,0.426 0.385 0.378,fabric,carpet_pattern,factory,0.63,False,0,7
-perc_002,7002,7,0.5,similar,0.59 0.588 0.59,0.639 0.632 0.638,glossy_paint,parquetry,mountains,0.98,False,1,7
