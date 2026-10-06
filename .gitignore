@@ -46,3 +46,6 @@ perception_data/
 # small and stay visible to git.
 learn_data/learn_*/
 learn_data/*.tar
+
+# Training pictures and masks (regenerate with the collector)
+data/
