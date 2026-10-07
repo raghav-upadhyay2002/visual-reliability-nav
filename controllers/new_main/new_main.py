@@ -9,7 +9,11 @@ from sensor_logger import SensorLogger
 LOGGER = False   # True = record sensors and pictures, False = record nothing
 # Collect random-colour / random-pose image + mask samples instead of driving (collector.py), then quit Webots.
 # Off by default. Switch it on with the environment variable NAV_COLLECT=1, so this file (and the git tree) stays unchanged.
-COLLECT = os.environ.get('NAV_COLLECT') == '1'
+# NAV_COLLECT=1 collects a training/val maze into data/, NAV_COLLECT=test collects a test maze into test_data/.
+COLLECT = os.environ.get('NAV_COLLECT') in ('1', 'test')
+# Live wall view (viewer.py): drive with the arrow keys and watch what the wall network sees.
+# Off by default. Switch it on with the environment variable NAV_VIEW=1.
+VIEW = os.environ.get('NAV_VIEW') == '1'
 
 Robot = Supervisor()
 timeStep = int(Robot.getBasicTimeStep())
@@ -39,7 +43,11 @@ right_motor.setPosition(float('inf'))
 
 if COLLECT:
     from collector import collect
-    collect(Robot, timeStep)    # never returns: stops the wheels, collects, quits Webots
+    collect(Robot, timeStep, test=os.environ.get('NAV_COLLECT') == 'test')   # never returns: collects, quits Webots
+
+if VIEW:
+    from viewer import view
+    view(Robot, timeStep)       # never returns: you drive with the arrow keys until you stop Webots
 
 left_motor.setVelocity(3.0)
 right_motor.setVelocity(3.0)

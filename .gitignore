@@ -50,3 +50,4 @@ learn_data/*.tar
 # Training pictures and masks (regenerate with the collector)
 data/
 notes.txt
+test_data/

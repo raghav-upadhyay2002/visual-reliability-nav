@@ -11,6 +11,9 @@ Output (one folder per maze):
     data/<maze>/images/0000.png ... 0469.png    camera pictures
     data/<maze>/masks/0000.png  ... 0469.png    white (255) = wall, black (0) = everything else
 
+Test mazes are collected only with NAV_COLLECT=test (collect(..., test=True)). Their pictures go to a
+separate folder, test_data/<maze>/, used only for the final score and never for training.
+
 Running the same maze again gives the same pictures (the random numbers are seeded with the maze name).
 """
 
@@ -30,7 +33,8 @@ NEAR_WALL = 0.15      # every second picture is taken at most 15 cm from a wall 
 SETTLE_STEPS = 3      # simulation steps to wait after a teleport before reading the camera
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DATA = os.path.join(PROJECT, 'data')
+DATA = os.path.join(PROJECT, 'data')              # training and val mazes
+TEST_DATA = os.path.join(PROJECT, 'test_data')    # test mazes, only for the final score
 
 
 def find_walls_and_arena(robot):
@@ -120,12 +124,15 @@ def random_spot(rng, cells, walls, arena, near):
         return x, y
 
 
-def collect(robot, time_step):
+def collect(robot, time_step, test=False):
     maze = os.path.splitext(os.path.basename(robot.getWorldPath()))[0]
-    if maze.startswith('test'):
-        print('collector: test mazes are never collected (they stay unseen until the final test)')
+    if maze.startswith('test') and not test:
+        print('collector: this is a test maze. Use NAV_COLLECT=test to collect it into test_data/')
         sys.exit(1)
-    folder = os.path.join(DATA, maze)
+    if test and not maze.startswith('test'):
+        print('collector: NAV_COLLECT=test is only for test mazes. Use NAV_COLLECT=1 for this maze')
+        sys.exit(1)
+    folder = os.path.join(TEST_DATA if test else DATA, maze)
     if os.path.exists(folder):
         print(f'collector: {folder} already exists. Delete it first if you want to collect again.')
         sys.exit(1)
