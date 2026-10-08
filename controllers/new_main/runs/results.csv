@@ -1,0 +1,4 @@
+world,start,walls,outcome,sim_time_s,path_length_m,final_ball_dist_m,closest_wall_m,start_ball_dist_m,note,finished_at
+train_maze_01,world file,network,success,59.01,4.585,0.098,0.093,1.581,,2026-10-08 14:07:01
+train_maze_20,world file,network,success,56.77,3.816,0.099,0.084,3.162,,2026-10-08 14:08:12
+train_maze_16,world file,network,success,50.43,3.286,0.099,0.077,1.803,,2026-10-08 14:09:46
