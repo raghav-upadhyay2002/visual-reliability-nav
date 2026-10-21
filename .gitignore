@@ -51,3 +51,22 @@ learn_data/*.tar
 data/
 notes.txt
 test_data/
+
+# Retired maze_nav controller and its evaluation pipeline -- 2026-10-21. Kept on disk for
+# reference (controllers/maze_nav/ is not deleted) but no longer tracked in git: new_main is
+# the only controller run or maintained going forward. maze_graph.py / route_geometry.py /
+# webots_launch.py are NOT listed here -- they stay tracked, since eval/nav_eval.py (current,
+# active) still imports them. docs/ describing maze_nav stays tracked too; it's reference
+# documentation, not pipeline code.
+controllers/maze_nav/
+eval/run_eval.py
+eval/sweep.py
+eval/report.py
+eval/summary.py
+eval/diagnose_clean.py
+eval/budget_ceiling.py
+eval/run_baseline_comparison.sh
+eval/rerun_broken_noise_trials.sh
+eval/results_visualization.ipynb
+eval/predictor/
+eval/figures/
