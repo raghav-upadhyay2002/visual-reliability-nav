@@ -13,6 +13,15 @@ it explores until it sees the ball and drives to it. The camera corruptions
 (`controllers/maze_nav/corruption.py`) are so far only wired into the older
 `maze_nav` controller, not into `new_main`.
 
+## Current status
+
+The latest full sweep of `new_main` (`eval/nav_eval.py`, 2026-10-08, clean camera, 100 runs = 20
+mazes x 5 starts) scored **100/100 (100%) success** -- zero collisions, zero timeouts, on every
+training, validation and test maze. See [`docs/RESULTS.md`](docs/RESULTS.md) for the full
+breakdown. That number is clean-camera only: the camera corruptions used in the older `maze_nav`
+analysis (`docs/RESULTS_maze_nav_baseline.md`) are not yet wired into `new_main`, so reliability
+under corruption for the current controller is still an open question, not a measured one.
+
 ## Prerequisites
 
 - **Webots** (R2025a or newer) -- install from
@@ -67,13 +76,18 @@ network/                    The wall network (DeepLabV3 + MobileNetV3):
 protos/                     Patched E-puck.proto that every world loads (relative EXTERNPROTO).
                             Upstream's translucent body-LED shell sat ~5 mm from the front camera
                             and drew a thin "V" into every front frame; the shell mesh is removed.
+eval/nav_eval.py            Batch evaluation of new_main itself (not just the wall network): every
+                            maze x start, headless, scored with SPL/progress. See "Evaluating the
+                            full navigator" below. Shares maze_graph.py / route_geometry.py /
+                            webots_launch.py with the older maze_nav sweep below.
 
 OLDER CODE (kept for now)
 controllers/maze_nav/       The first baseline controller (colour-based wall/target detection, wall
                             following) with camera corruption (corruption.py) and per-trial CSV logs.
-eval/                       The evaluation sweep for maze_nav: runs (world, corruption, severity, seed)
-                            headless, plus scoring, predictor and figures. Output goes to
-                            eval/results/ (not in git, currently empty).
+eval/                       The rest of eval/ (run_eval.py, sweep.py, report.py, predictor/, figures/)
+                            is the evaluation sweep for maze_nav: runs (world, corruption, severity,
+                            seed) headless, plus scoring, predictor and figures. Output goes to
+                            eval/results/ (not in git).
 
 WORLDS (Webots .wbt files)
 training_worlds/            15 training mazes (train_maze_*). 12 are used to train the wall network,
@@ -84,13 +98,16 @@ DATA (large, not in git -- regenerate with the collector)
 data/                       Training/val pictures and masks, one folder per maze (470 pairs each).
 test_data/                  Pictures and masks of the test mazes. Used only by network/evaluate.py.
 manual_runs/                Logs and pictures of maze_nav runs driven by hand (not in git).
+temp_run_logs/              Per-run debug dump (images/CSV/lidar) written automatically by new_main;
+                            see temp_run_logs/README.md for the format. Safe to delete anytime, not
+                            in git -- it regenerates the next time you run a world.
 
 DOCS
-docs/                       History: RESULTS.md (old baseline results), problem.md (old bug
-                            analysis), a diagnosis report and the old sweep log. They describe the
-                            retired 16-maze set and are kept for reference only.
-docs/new_main_verification/ Run-by-run results (world, outcome, time) of the 9f, 9g and 9h tests of an
-                            earlier version of new_main.
+docs/                       RESULTS.md: current status and results for new_main (this is the file
+                            kept up to date -- see "Current status" above). RESULTS_maze_nav_baseline.md,
+                            problem.md, the 2026-09-25 diagnosis report, and sweep_v3.log describe the
+                            retired maze_nav controller on the retired 16-maze set and are kept for
+                            reference only.
 ```
 
 ## Running the robot (new_main)
@@ -184,6 +201,38 @@ on pictures the network never saw. Saves `network/test_examples_full.png`.
 python network/evaluate.py
 ```
 
+## Evaluating the full navigator (nav_eval.py)
+
+`network/evaluate.py` above only scores the wall network's picture-by-picture IoU. `eval/nav_eval.py`
+scores the whole robot: for each wall source (`network` = the real method, `true` = DIAGNOSTIC with
+perfect wall masks from the simulator) and each maze/start combination, it launches Webots headless,
+lets `new_main` drive, and has `run_judge.py` score the run. It needs `scipy`
+(`pip install scipy`) for the shortest-route calculation in `eval/route_geometry.py`.
+
+```powershell
+# quick check (a handful of runs, a few minutes):
+python eval/nav_eval.py --mazes train_maze_04 --starts canonical swapped
+
+# the full batch -- about 200 runs (20 mazes x 5 starts x 2 wall sources):
+python eval/nav_eval.py
+
+# only one split / one wall source:
+python eval/nav_eval.py --split test --walls network
+
+# continue a batch that stopped partway:
+python eval/nav_eval.py --resume eval/results/nav_<date_time>
+
+# just redo the summary tables from an existing batch's runs.csv:
+python eval/nav_eval.py --summary-only eval/results/nav_<date_time>
+```
+
+Each batch writes into `eval/results/nav_<date_time>/` (not in git): `runs.csv` (one row per run,
+written by `run_judge.py`), `runs_scored.csv` (the same plus shortest route, SPL, and progress),
+`crashed.csv` (runs where Webots ended without a result), `summary.csv` / `summary.md` (counts and
+averages per wall source/split and per maze), and `logs/` (Webots' console output per run). A run's
+time on a CPU-only machine is roughly 30-100s; a GPU should be faster. `docs/RESULTS.md` is kept
+up to date from the latest batch's `summary.md`.
+
 ## The older maze_nav baseline and its evaluation sweep
 
 Everything below belongs to the older `controllers/maze_nav/` controller. All
@@ -273,7 +322,8 @@ without `--sim-timeout`, where the wall-clock kill was the time limit.
 `eval/results_visualization.ipynb` still charts outcomes, but it pools every
 `eval/results/*/summary.jsonl` -- including different baselines and
 ablations -- into one table, so use `report.py` for any per-run number.
-`docs/RESULTS.md` is a hand-curated snapshot plus a written narrative.
+`docs/RESULTS_maze_nav_baseline.md` is a hand-curated snapshot plus a written narrative of this
+controller's results (see "Current status" above for the current controller instead).
 
 ## Removed on 2026-10-03
 
@@ -289,6 +339,17 @@ git checkout archive-before-cleanup-2026-10-03 -- <name>
 
 (the tag points at commit 764598d). The old new_main run logs and `eval/results/`
 were deleted for good; they were not in git.
+
+## Cleaned up on 2026-10-21
+
+Deleted for good (none of this is needed to run anything -- all regenerate automatically): the
+`temp_run_logs/` run dumps (not in git), `.ruff_cache/` and `__pycache__/` linter/bytecode caches
+(not in git), and `docs/new_main_verification/` (three index files for 9f/9g/9h verification runs
+whose log folders were already gone, kept in git history if ever needed:
+`git log -- docs/new_main_verification`). `notes.txt` (personal scratch notes, not in git) was
+folded into this README (mainly the `nav_eval.py` section above) and removed. `docs/RESULTS.md`
+was split: the old file -- the maze_nav baseline analysis -- moved to
+`docs/RESULTS_maze_nav_baseline.md`, and a new `docs/RESULTS.md` now tracks the current controller.
 
 ## Webots citation
 

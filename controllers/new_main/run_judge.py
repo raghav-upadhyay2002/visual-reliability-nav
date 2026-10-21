@@ -97,7 +97,10 @@ class RunJudge:
         row = dict(world=self.world, start=self.start_name, walls=self.walls_source, outcome=self.outcome or 'stopped',
                    sim_time_s=round(self.robot.getTime(), 2), path_length_m=round(self.path_length, 3),
                    final_ball_dist_m=round(self.ball_dist, 3) if self.ball_dist is not None else '', closest_wall_m=round(self.closest_wall, 3),
-                   start_ball_dist_m=round(math.dist(self.start_xy, self.ball_xy), 3), note=note,
+                   start_ball_dist_m=round(math.dist(self.start_xy, self.ball_xy), 3),
+                   start_x=round(self.start_xy[0], 4), start_y=round(self.start_xy[1], 4),
+                   ball_x=round(self.ball_xy[0], 4), ball_y=round(self.ball_xy[1], 4),
+                   final_x=round(self.last_xy[0], 4), final_y=round(self.last_xy[1], 4), note=note,
                    finished_at=time.strftime('%Y-%m-%d %H:%M:%S'))
         print('RUN RESULT:', ', '.join(f'{k}={v}' for k, v in row.items()), flush=True)
         os.makedirs(os.path.dirname(RESULTS), exist_ok=True)
