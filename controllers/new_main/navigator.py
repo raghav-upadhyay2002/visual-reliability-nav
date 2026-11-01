@@ -19,8 +19,11 @@ Every step (64 ms):
 Settings (environment variables):
     NAV_WALLS=true  DIAGNOSTIC ONLY: use the simulator's true wall mask instead of the network,
                     to measure how good the controller is with perfect wall perception
+                    (the true mask does not get worse under a camera corruption; only the ball check does)
     NAV_SHOW=0      no live windows (faster batch runs)
     NAV_BATCH=1     quit Webots when the run is over
+    NAV_CORRUPTION, NAV_SEVERITY   make the camera picture worse on purpose, see camera_corruption.py
+    NAV_LOG_DIR     record every step into this folder (data for the failure predictor), see run_logger.py
     and the run judge's settings (NAV_START, NAV_MAX_TIME, NAV_RESULTS), see run_judge.py
 """
 
@@ -32,10 +35,12 @@ import cv2
 import numpy as np
 
 from ball import find_ball
+from camera_corruption import CameraCorruption
 from grid_map import GridMap
 from odometry import Odometry, wrap
 from planner import Planner, TIGHT_CLEARANCE
 from run_judge import RunJudge
+from run_logger import RunLogger
 from wall_scan import WallScan
 
 # ---- settings ----
@@ -53,9 +58,9 @@ STOP_AHEAD = 0.06       # m from the camera: a wall this close straight ahead bl
 BLOCKED_S = 2.0         # s, blocked this long -> back up a little
 BACKUP_S = 0.6          # s of backing up
 BALL_NEAR = 0.35        # m, closer than this (ball in view, clear line): steer straight at the ball
+BALL_CONFIRM = 3        # trust a ball only after seeing it this many pictures in a row, in the same direction
 BALL_DONE = 0.075       # m, robot centre this close to the ball's estimated spot: the robot believes it is there
                         #    and stops (the run judge usually ends the run earlier, at 10 cm from the ball)
-MAX_RELAX = 3           # how often the walls may be weakened when exploring finds no more frontiers
 
 WALLS = os.environ.get('NAV_WALLS', 'network')
 SHOW = os.environ.get('NAV_SHOW', '1') != '0'
@@ -109,6 +114,8 @@ class Navigator:
             motor.setVelocity(0.0)
 
         self.judge = RunJudge(robot, walls=WALLS)   # scoring only (may also move robot/ball to the chosen start)
+        self.corruption = CameraCorruption(self.judge.world, self.judge.start_name)
+        self.logger = RunLogger(robot, self.camera, self.step_ms, self.judge, WALLS) if 'NAV_LOG_DIR' in os.environ else None
         self.odometry = Odometry(robot, self.step_ms)
         self.scanner = WallScan(self.width, self.height, self.camera.getFov())
         self.map = GridMap()
@@ -123,9 +130,11 @@ class Navigator:
         self.tight = False                      # True while the path needs the tight wall margin (drive slowly)
         self.next_plan = 0.0                    # time of the next replan
         self.done_frontiers = set()             # frontier goals already reached (never chosen again)
-        self.relaxed = 0                        # how often the walls were weakened
+        self.ball_streak = 0                    # pictures in a row with the ball in the same direction
+        self.ball_direction = None              # direction (map frame) of the ball in the last picture
         self.ball_xy = None                     # where the ball is believed to be (map frame)
         self.blocked_since = None               # time a wall started blocking the way ahead
+        self.wall_ahead = math.inf              # distance to the wall straight ahead (camera), for the logger
         self.backup_until = 0.0
 
     # ---------- one step ----------
@@ -141,12 +150,13 @@ class Navigator:
         self.last_heading = heading
 
         # see: walls -> scan -> map; ball
-        picture = np.frombuffer(self.camera.getImage(), np.uint8).reshape(self.height, self.width, 4)[:, :, :3].copy()
+        clean_picture = np.frombuffer(self.camera.getImage(), np.uint8).reshape(self.height, self.width, 4)[:, :, :3].copy()
+        picture = self.corruption.apply(clean_picture)          # what the robot gets to see
         walls = self.wall_mask(picture)
         angle, dist, hit = self.scanner.scan(walls)
         self.map.add_scan(pose, angle, dist, hit)
         self.map.clear_under_robot(x, y)
-        ball = find_ball(picture, self.scanner)
+        ball = self.confirmed(find_ball(picture, self.scanner), heading)
         if ball is not None and not ball['touching']:
             direction = heading + ball['bearing']
             self.ball_xy = (x + ball['dist'] * math.cos(direction), y + ball['dist'] * math.sin(direction))
@@ -158,9 +168,12 @@ class Navigator:
 
         if SHOW:
             self.show(picture, walls, ball, pose)
-        if self.judge.check():
+        outcome = self.judge.check()
+        if self.logger:
+            self.logger.step(self, clean_picture, picture, walls, (angle, dist, hit), ball)
+        if outcome:
             return self.finish()
-        if self.state in ('at ball', 'gave up'):
+        if self.state == 'at ball':
             return self.finish(note=self.state)
         return True
 
@@ -241,18 +254,15 @@ class Navigator:
             return 0.0, 0.0
 
         # no frontier left: turn once on the spot, then weaken the walls (a wrong wall may close a passage)
+        # and explore again. The robot never gives up; the run ends at the time limit.
         if self.state != 'no frontier':
             self.state, self.turned = 'no frontier', 0.0
         if self.turned < 2 * math.pi:
             return -TURN, TURN
-        if self.relaxed < MAX_RELAX:
-            print('navigator: nothing left to explore, weakening the walls on the map')
-            self.map.weaken_walls()
-            self.done_frontiers.clear()
-            self.relaxed += 1
-            self.state = 'explore'
-            return 0.0, 0.0
-        self.state = 'gave up'
+        print('navigator: nothing left to explore, weakening the walls on the map')
+        self.map.weaken_walls()
+        self.done_frontiers.clear()
+        self.state = 'explore'
         return 0.0, 0.0
 
     def plan(self, make_path):
@@ -266,6 +276,18 @@ class Navigator:
             path = make_path()
             self.tight = path is not None
         return path
+
+    def confirmed(self, ball, heading):
+        """The ball sighting if it is the BALL_CONFIRM-th picture in a row showing it in (nearly) the same
+        direction, else None. One-off red specks in a bad picture are not trusted this way."""
+        if ball is None:
+            self.ball_streak, self.ball_direction = 0, None
+            return None
+        direction = heading + ball['bearing']
+        same = self.ball_direction is not None and abs(wrap(direction - self.ball_direction)) < 0.15
+        self.ball_streak = self.ball_streak + 1 if same else 1
+        self.ball_direction = direction
+        return ball if self.ball_streak >= BALL_CONFIRM else None
 
     # ---------- driving helpers ----------
     def follow(self, pose):
@@ -301,7 +323,7 @@ class Navigator:
         ahead = dist * np.cos(angle)
         side = dist * np.sin(angle)
         in_front = hit & (np.abs(side) < 0.045)        # beams that land in the robot's own lane
-        wall_ahead = ahead[in_front].min() if in_front.any() else math.inf
+        wall_ahead = self.wall_ahead = ahead[in_front].min() if in_front.any() else math.inf
         if left > 0 and right > 0 and wall_ahead < STOP_AHEAD:
             if self.blocked_since is None:
                 self.blocked_since = now
@@ -336,6 +358,8 @@ class Navigator:
         self.left_motor.setVelocity(0.0)
         self.right_motor.setVelocity(0.0)
         self.judge.finish(note=note)
+        if self.logger:
+            self.logger.close()
         return False
 
     def show(self, picture, walls, ball, pose):

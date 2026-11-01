@@ -70,7 +70,7 @@ class RunJudge:
         self.path_length = 0.0
         self.start_xy = self.last_xy = None
         self.closest_wall = math.inf
-        self.ball_dist = None
+        self.ball_dist = self.clearance = None
 
     def check(self):
         """Call once per step. Returns None while the run goes on, else 'collided' / 'success' / 'timeout'."""
@@ -81,7 +81,7 @@ class RunJudge:
             self.path_length += math.dist(xy, self.last_xy)
         self.last_xy = xy
         self.ball_dist = math.dist(xy, self.ball_xy)
-        clearance = nearest_wall_distance_m(xy, self.wall_boxes, *self.grid)
+        self.clearance = clearance = nearest_wall_distance_m(xy, self.wall_boxes, *self.grid)
         self.closest_wall = min(self.closest_wall, clearance)
         if clearance < COLLISION_CLEARANCE_M:
             self.outcome = 'collided'
@@ -94,7 +94,10 @@ class RunJudge:
     def finish(self, note=''):
         """Print the result and add it to the results csv. The outcome is 'stopped' if the robot ended the
         run itself (it believed it was at the ball, or gave up) while the judge saw no success."""
-        row = dict(world=self.world, start=self.start_name, walls=self.walls_source, outcome=self.outcome or 'stopped',
+        row = dict(world=self.world, start=self.start_name, walls=self.walls_source,
+                   corruption=os.environ.get('NAV_CORRUPTION', 'clean'),
+                   severity=os.environ.get('NAV_SEVERITY', '1') if os.environ.get('NAV_CORRUPTION', 'clean') != 'clean' else 0,
+                   outcome=self.outcome or 'stopped',
                    sim_time_s=round(self.robot.getTime(), 2), path_length_m=round(self.path_length, 3),
                    final_ball_dist_m=round(self.ball_dist, 3) if self.ball_dist is not None else '', closest_wall_m=round(self.closest_wall, 3),
                    start_ball_dist_m=round(math.dist(self.start_xy, self.ball_xy), 3),

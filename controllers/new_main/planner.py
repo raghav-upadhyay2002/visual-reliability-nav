@@ -2,8 +2,9 @@
 
 It works on coarser 4 cm planning squares. A square is "drivable" if it is known floor and the robot
 centre would stay at least CLEARANCE away from every known wall. Paths are the cheapest way through
-drivable squares (Dijkstra), where squares close to a wall cost extra, so paths keep to the middle of
-corridors.
+drivable squares (Dijkstra), where squares close to a wall, or close to space the camera has never looked
+at (it may hide a wall, e.g. the far side of a wall piece), cost extra. So paths keep to the middle of
+corridors and give unexplored corners a wide berth when there is room.
 
 Two kinds of goals:
   * a frontier: a drivable square next to space the camera has never looked at (exploring)
@@ -22,7 +23,7 @@ PLAN_CELL = 0.04       # m, one planning square = 2 x 2 map squares
 CLEARANCE = 0.06       # m, robot centre stays this far from walls (body radius 3.7 cm, collision line 4 cm,
                        #    the rest covers odometry drift and map errors)
 TIGHT_CLEARANCE = 0.045 # m, used only when no path exists with CLEARANCE (narrow gaps); the robot then drives slowly
-COMFORT = 0.10         # m, squares closer than this to a wall are allowed but cost extra
+COMFORT = 0.10         # m, squares closer than this to a wall or to unseen space are allowed but cost extra
 NEAR_WALL_COST = 3.0   # extra cost for one step through such a square
 NEIGHBOURS = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
@@ -41,14 +42,26 @@ class Planner:
         blocks = score.reshape(n, k, n, k)
         self.wall = (blocks > WALL).any(axis=(1, 3))
         self.floor = (blocks.mean(axis=(1, 3)) < FLOOR) & ~self.wall
-        seen = self.map.seen[:n * k, :n * k].reshape(n, k, n, k).any(axis=(1, 3))
-        self.unseen = ~seen & ~self.wall
-        # distance (m) from each map square to the nearest wall square, smallest inside each planning square
-        not_wall = (score <= WALL).astype(np.uint8)
-        to_wall = cv2.distanceTransform(not_wall, cv2.DIST_L2, 5) * CELL - CELL / 2
-        self.to_wall = to_wall.reshape(n, k, n, k).min(axis=(1, 3))
+        seen = self.map.seen[:n * k, :n * k]
+        self.unseen = ~seen.reshape(n, k, n, k).any(axis=(1, 3)) & ~self.wall
+        self.to_wall = self.distance_to(score > WALL)
+        # space the camera has never looked at may hide a wall (e.g. the far side of a wall piece), so paths
+        # also prefer to keep away from it. (Far away the camera beams spread apart and leave small gaps
+        # between them; closing the "seen" picture fills those, so only real unexplored areas count.)
+        seen_closed = cv2.morphologyEx(seen.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+        self.to_unseen = self.distance_to(~seen_closed & ~(score < FLOOR))
         self.drivable = self.floor & (self.to_wall >= clearance)
         self.frontier = self.drivable & (cv2.dilate(self.unseen.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+
+    def distance_to(self, mask):
+        """For each planning square: distance (m) from inside it to the nearest True map square of mask."""
+        k, n = self.k, self.n
+        distance = cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 5) * CELL - CELL / 2
+        return distance.reshape(n, k, n, k).min(axis=(1, 3))
+
+    def uncomfortable(self):
+        """squares close to a wall or to unseen space: allowed, but they cost extra"""
+        return (self.to_wall < COMFORT) | (self.to_unseen < COMFORT)
 
     def square(self, x, y):
         row, col = self.map.cell(x, y)
@@ -66,6 +79,7 @@ class Planner:
         allowed = self.drivable.copy()
         r0, c0 = start                         # the robot may always leave the spot where it stands
         allowed[r0 - 1:r0 + 2, c0 - 1:c0 + 2] |= ~self.wall[r0 - 1:r0 + 2, c0 - 1:c0 + 2]
+        uncomfortable = self.uncomfortable()
         cost = {start: 0.0}
         came_from = {start: None}
         todo = [(0.0, start)]
@@ -81,7 +95,7 @@ class Planner:
                 nxt = (sq[0] + dr, sq[1] + dc)
                 if not (0 <= nxt[0] < self.n and 0 <= nxt[1] < self.n) or not allowed[nxt]:
                     continue
-                step = math.hypot(dr, dc) + (NEAR_WALL_COST if self.to_wall[nxt] < COMFORT else 0.0)
+                step = math.hypot(dr, dc) + (NEAR_WALL_COST if uncomfortable[nxt] else 0.0)
                 if c + step < cost.get(nxt, math.inf):
                     cost[nxt] = c + step
                     came_from[nxt] = sq
@@ -114,7 +128,7 @@ class Planner:
     def straighten(self, squares, allowed):
         """Dijkstra paths zig-zag (only 8 directions). Keep only the corners: jump straight to the
         farthest later square that can be reached in a straight line through comfortable squares."""
-        comfortable = allowed & (self.to_wall >= COMFORT)
+        comfortable = allowed & ~self.uncomfortable()
         out, i = [squares[0]], 0
         while i < len(squares) - 1:
             j = len(squares) - 1

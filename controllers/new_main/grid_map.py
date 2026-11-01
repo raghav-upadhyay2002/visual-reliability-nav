@@ -76,8 +76,9 @@ class GridMap:
             self.score[r, c] += WALL_STEP
         np.clip(self.score, -LIMIT, LIMIT, out=self.score)
 
-    def clear_under_robot(self, x, y, radius=0.04):
-        """the robot is standing here, so it must be floor (the camera can't see under itself)"""
+    def clear_under_robot(self, x, y, radius=0.06):
+        """the robot is standing here, so it must be floor (the camera can't see under itself or just
+        around itself: it looks at the floor from about 5 cm in front of the robot centre)"""
         row, col = self.cell(x, y)
         k = int(math.ceil(radius / CELL))
         rr, cc = np.mgrid[row - k:row + k + 1, col - k:col + k + 1]
