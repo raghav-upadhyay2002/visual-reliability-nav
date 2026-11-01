@@ -7,8 +7,11 @@ research question).
 The corruptions and their 5 severity levels come from controllers/maze_nav/corruption.py (the same ones
 as in the earlier maze_nav experiments), except reduced_fov:
     maze_nav's reduced_fov crops the middle and zooms it back up, which also makes walls look closer than
-    they are (a calibration error). Here reduced_fov blacks out the left and right sides instead: a
-    truly narrower view, with the distances in the remaining part still correct.
+    they are (a calibration error). Here reduced_fov keeps only the middle strip of the picture, with the
+    same pixel size, so it is a truly narrower camera: the picture is narrower (not zoomed, no black bars)
+    and the distances in it stay correct. The navigator gives WallScan the narrower width and field of view
+    (view_width / view_fov); everything that is the size of the full picture (e.g. the simulator's true wall
+    mask) is cut to the same strip with visible_part().
 
 Settings (environment variables):
     NAV_CORRUPTION  clean (default), low_illumination, motion_blur, defocus_blur, occlusion, noise,
@@ -18,6 +21,7 @@ Random parts (noise, the occlusion patch position) are seeded from the run's wor
 can be repeated exactly.
 """
 
+import math
 import os
 import sys
 import zlib
@@ -46,16 +50,27 @@ class CameraCorruption:
         if self.kind != 'clean':
             print(f'camera corruption: {self.kind}, severity {self.severity}')
 
+    def view_width(self, width):
+        """how many picture columns the robot gets to see (all of them, except in reduced_fov)"""
+        if self.kind != 'reduced_fov':
+            return width
+        return int(width * KEEP_WIDTH[self.severity]) // 4 * 4        # a multiple of 4: centred exactly
+
+    def view_fov(self, width, fov):
+        """horizontal field of view of the visible strip (same pixel size, so the focal length is unchanged)"""
+        return 2 * math.atan(math.tan(fov / 2) * self.view_width(width) / width)
+
+    def visible_part(self, array):
+        """cut anything the size of the full picture (rows x columns, ...) to the visible strip"""
+        width = array.shape[1]
+        keep = self.view_width(width)
+        left = (width - keep) // 2
+        return array[:, left:left + keep]
+
     def apply(self, picture):
         """the picture as the robot gets to see it"""
         if self.kind == 'clean':
             return picture
         if self.kind == 'reduced_fov':
-            width = picture.shape[1]
-            keep = int(width * KEEP_WIDTH[self.severity])
-            left = (width - keep) // 2
-            out = picture.copy()
-            out[:, :left] = 0
-            out[:, left + keep:] = 0
-            return out
+            return self.visible_part(picture).copy()
         return maze_nav_corruption.apply_corruption(picture, self.kind, self.severity, self.occlusion_origin)

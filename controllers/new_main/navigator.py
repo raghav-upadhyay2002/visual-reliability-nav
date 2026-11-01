@@ -102,7 +102,7 @@ class Navigator:
         if WALLS == 'true':
             self.camera.recognitionEnable(self.step_ms)
             self.camera.enableRecognitionSegmentation()
-            self.wall_mask = lambda picture: true_wall_mask(self.camera)
+            self.wall_mask = lambda picture: self.corruption.visible_part(true_wall_mask(self.camera))
             print('navigator: DIAGNOSTIC RUN, true wall masks from the simulator (NAV_WALLS=true)')
         else:
             self.wall_mask = load_wall_network()
@@ -117,7 +117,8 @@ class Navigator:
         self.corruption = CameraCorruption(self.judge.world, self.judge.start_name)
         self.logger = RunLogger(robot, self.camera, self.step_ms, self.judge, WALLS) if 'NAV_LOG_DIR' in os.environ else None
         self.odometry = Odometry(robot, self.step_ms)
-        self.scanner = WallScan(self.width, self.height, self.camera.getFov())
+        self.scanner = WallScan(self.corruption.view_width(self.width), self.height,
+                                self.corruption.view_fov(self.width, self.camera.getFov()))   # (narrower in reduced_fov)
         self.map = GridMap()
         self.planner = Planner(self.map)
 

@@ -47,10 +47,11 @@ class RunLogger:
     def true_wall_mask(self):
         w, h = self.camera.getWidth(), self.camera.getHeight()
         seg = np.frombuffer(self.camera.getRecognitionSegmentationImage(), np.uint8).reshape(h, w, 4)
-        return (seg[:, :, 2] == 255) & (seg[:, :, 1] == 0) & (seg[:, :, 0] == 0)
+        return self.nav.corruption.visible_part((seg[:, :, 2] == 255) & (seg[:, :, 1] == 0) & (seg[:, :, 0] == 0))
 
     def step(self, nav, clean_picture, picture, walls, scan, ball):
         """Call once per step, after the run judge's check (it reads the judge's true position)."""
+        self.nav = nav
         angle, dist, hit = scan
         x, y, heading = nav.odometry.pose()
         tx, ty = self.judge.last_xy
@@ -83,14 +84,13 @@ class RunLogger:
             either = (walls | true_walls).sum()
             row['wall_iou'] = round(float((walls & true_walls).sum() / either), 4) if either else 1.0
             name = os.path.join(self.folder, 'images', f'{self.step_number:06d}')
-            small = (128, 96)
-            cv2.imwrite(name + '_seen.jpg', cv2.resize(picture, small, interpolation=cv2.INTER_AREA),
-                        [cv2.IMWRITE_JPEG_QUALITY, 90])
+            half = dict(fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)       # (a narrower picture stays narrower)
+            cv2.imwrite(name + '_seen.jpg', cv2.resize(picture, None, **half), [cv2.IMWRITE_JPEG_QUALITY, 90])
             if clean_picture is not picture:
-                cv2.imwrite(name + '_clean.jpg', cv2.resize(clean_picture, small, interpolation=cv2.INTER_AREA),
-                            [cv2.IMWRITE_JPEG_QUALITY, 90])
+                cv2.imwrite(name + '_clean.jpg', cv2.resize(clean_picture, None, **half), [cv2.IMWRITE_JPEG_QUALITY, 90])
             for suffix, mask in (('_walls.png', walls), ('_true.png', true_walls)):
-                cv2.imwrite(name + suffix, cv2.resize(mask.astype(np.uint8) * 255, (64, 48), interpolation=cv2.INTER_NEAREST))
+                cv2.imwrite(name + suffix, cv2.resize(mask.astype(np.uint8) * 255, None, fx=0.25, fy=0.25,
+                                                      interpolation=cv2.INTER_NEAREST))
 
         if self.writer is None:
             self.writer = csv.DictWriter(self.file, fieldnames=list(row))
