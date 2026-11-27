@@ -128,7 +128,7 @@ def main():
             if stats:
                 table.append(dict(corruption=corruption, severity=severity, split_group=group, **stats))
     table = pd.DataFrame(table)
-    table.to_csv(os.path.join(common.HERE, 'bottom_edge_error.csv'), index=False, float_format='%.4f')
+    table.to_csv(os.path.join(common.OUT, 'bottom_edge_error.csv'), index=False, float_format='%.4f')
     print(table[table.split_group.isin(['train+val', 'test'])].round(3).to_string(index=False))
 
     # same statistics per maze (to check single-maze observations, e.g. motion blur 5 in train_maze_02)
@@ -137,7 +137,7 @@ def main():
         stats = summarise(*[np.concatenate([p[i] for p in parts]) for i in range(3)])
         per_maze.append(dict(corruption=corruption, severity=severity, world=world, **stats))
     per_maze = pd.DataFrame(per_maze)
-    per_maze.to_csv(os.path.join(common.HERE, 'bottom_edge_error_by_maze.csv'), index=False, float_format='%.4f')
+    per_maze.to_csv(os.path.join(common.OUT, 'bottom_edge_error_by_maze.csv'), index=False, float_format='%.4f')
     print('\nmotion blur 5, per maze:')
     print(per_maze[(per_maze.corruption == 'motion_blur') & (per_maze.severity == 5)].round(3).to_string(index=False))
     make_plot(table)
@@ -165,7 +165,7 @@ def make_plot(table):
     fig.legend(handles, labels, loc='lower center', ncol=8, fontsize=8)       # (below the plots, not over the lines)
     fig.suptitle('Wall bottom-edge error of the network (train + val mazes)')
     fig.tight_layout(rect=(0, 0.07, 1, 1))
-    fig.savefig(os.path.join(common.HERE, 'bottom_edge_error.png'), dpi=130)
+    fig.savefig(os.path.join(common.OUT, 'bottom_edge_error.png'), dpi=130)
 
 
 if __name__ == '__main__':

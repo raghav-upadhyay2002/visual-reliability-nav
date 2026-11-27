@@ -67,7 +67,7 @@ def main():
         lowest.append(low)
     events = pd.DataFrame(events)
     runs['lowest_from_steps_m'] = lowest
-    events.to_csv(os.path.join(common.HERE, 'close_calls.csv'), index=False, float_format='%.4f')
+    events.to_csv(os.path.join(common.OUT, 'close_calls.csv'), index=False, float_format='%.4f')
 
     # check: does the step log agree with the run summary (closest_wall_m)?
     diff = (runs.lowest_from_steps_m - runs.closest_wall_m).abs()
@@ -92,7 +92,7 @@ def main():
         return t
 
     counts = count_table(['corruption', 'severity', 'split'])
-    counts.to_csv(os.path.join(common.HERE, 'close_call_counts.csv'), index=False)
+    counts.to_csv(os.path.join(common.OUT, 'close_call_counts.csv'), index=False)
     for by in (['corruption'], ['severity'], ['split']):
         print('\nby', by)
         print(count_table(by).to_string(index=False))
@@ -110,7 +110,7 @@ def main():
                           test_collision_events=int(sel.collisions_events.sum()),
                           target=TARGET_PER_FOLD, short_by=max(0, TARGET_PER_FOLD - n)))
     folds = pd.DataFrame(folds)
-    folds.to_csv(os.path.join(common.HERE, 'close_call_folds.csv'), index=False)
+    folds.to_csv(os.path.join(common.OUT, 'close_call_folds.csv'), index=False)
     print('\nleave-one-corruption-out folds (test mazes)')
     print(folds.to_string(index=False))
 

@@ -54,7 +54,7 @@ def passes_hotspot(run, spot):
 
 def main():
     runs = common.load_runs()
-    events = pd.read_csv(os.path.join(common.HERE, 'close_calls.csv'))
+    events = pd.read_csv(os.path.join(common.OUT, 'close_calls.csv'))
     n_events = events.groupby(['corruption', 'severity']).size()
 
     # 1. event rate per run, current starts
@@ -77,7 +77,7 @@ def main():
     print('hotspots per maze (top 8):')
     print(spots.groupby('world').size().sort_values(ascending=False).head(8).to_string())
     print('hotspots seen under >= 3 different corruptions:', int((spots.corruptions >= 3).sum()))
-    spots.to_csv(os.path.join(common.HERE, 'hotspots.csv'), index=False, float_format='%.3f')
+    spots.to_csv(os.path.join(common.OUT, 'hotspots.csv'), index=False, float_format='%.3f')
 
     # 3. passage rate at hotspots, severities 4-5
     totals = {}
@@ -102,7 +102,7 @@ def main():
                           runs_needed_corner_starts=TARGET / passage if passage else np.inf))
     table = pd.DataFrame(table)
     print(table.round(3).to_string(index=False))
-    table.to_csv(os.path.join(common.HERE, 'sweep_numbers.csv'), index=False, float_format='%.4f')
+    table.to_csv(os.path.join(common.OUT, 'sweep_numbers.csv'), index=False, float_format='%.4f')
 
     # 4. cost of a run
     print(f'\n4. mean simulated time per run in the existing sweeps: {runs.sim_time_s.mean():.1f} s '

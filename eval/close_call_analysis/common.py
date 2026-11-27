@@ -20,7 +20,10 @@ RESULTS = os.path.join(PROJECT, 'eval', 'results')
 MAIN_SWEEP = os.path.join(RESULTS, 'nav_corruption_sweep_frozen_2026-10-29_1114')
 FOV_SWEEP = os.path.join(RESULTS, 'nav_reduced_fov_crop_2026-11-01_1258')
 
-CACHE = os.path.join(HERE, 'cache')          # per-run masks summary, written by bottom_edge_error.py
+# Other batches (e.g. the corner-start pilot): set CC_SWEEP_DIRS to the batch folder(s), separated by ';',
+# and CC_OUT_DIR to the folder where the results of the scripts should go. Without them: the two old sweeps.
+OUT = os.environ.get('CC_OUT_DIR', HERE)
+CACHE = os.path.join(OUT, 'cache')           # per-run masks summary, written by bottom_edge_error.py
 
 CLOSE_CALL_M = 0.06      # decision: close call = robot centre closer than 6 cm to a wall
 COLLISION_M = 0.04       # collision = closer than 4 cm (COLLISION_CLEARANCE_M in controllers/maze_nav/config.py)
@@ -41,14 +44,23 @@ from wall_scan import WallScan, SPECK      # noqa: E402
 def load_runs():
     """One row per run, both sweeps together (old reduced_fov rows dropped).
     Extra columns: run (folder name), steps_dir, sweep."""
-    main = pd.read_csv(os.path.join(MAIN_SWEEP, 'runs_scored.csv'))
-    main = main[main.corruption != 'reduced_fov'].copy()
-    main['sweep'] = 'main'
-    main['root'] = MAIN_SWEEP
-    fov = pd.read_csv(os.path.join(FOV_SWEEP, 'runs_scored.csv'))
-    fov['sweep'] = 'reduced_fov'
-    fov['root'] = FOV_SWEEP
-    runs = pd.concat([main, fov], ignore_index=True)
+    if os.environ.get('CC_SWEEP_DIRS'):
+        parts = []
+        for folder in os.environ['CC_SWEEP_DIRS'].split(';'):
+            part = pd.read_csv(os.path.join(folder, 'runs_scored.csv'))
+            part['sweep'] = os.path.basename(os.path.normpath(folder))
+            part['root'] = folder
+            parts.append(part)
+        runs = pd.concat(parts, ignore_index=True)
+    else:
+        main = pd.read_csv(os.path.join(MAIN_SWEEP, 'runs_scored.csv'))
+        main = main[main.corruption != 'reduced_fov'].copy()
+        main['sweep'] = 'main'
+        main['root'] = MAIN_SWEEP
+        fov = pd.read_csv(os.path.join(FOV_SWEEP, 'runs_scored.csv'))
+        fov['sweep'] = 'reduced_fov'
+        fov['root'] = FOV_SWEEP
+        runs = pd.concat([main, fov], ignore_index=True)
     runs['run'] = runs.world + '_' + runs.start + '_' + runs.walls + '_' + runs.corruption
     runs.loc[runs.corruption != 'clean', 'run'] += '_' + runs.severity.astype(str)   # clean folders have no severity
     runs['steps_dir'] = runs.root + os.sep + 'steps' + os.sep + runs.run

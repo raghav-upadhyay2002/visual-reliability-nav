@@ -178,14 +178,14 @@ def make_plot(leads):
         ax.grid(alpha=0.3)
     axes[0].set_ylabel('close calls')
     fig.tight_layout()
-    fig.savefig(os.path.join(common.HERE, 'before_close_calls.png'), dpi=130)
+    fig.savefig(os.path.join(common.OUT, 'before_close_calls.png'), dpi=130)
 
 
 def main():
     warnings.filterwarnings('ignore', message='Mean of empty slice')     # (a median of nothing = NaN, as intended)
     runs = common.load_runs()
     steps_dir_of = dict(zip(runs.run, runs.steps_dir))
-    events = pd.read_csv(os.path.join(common.HERE, 'close_calls.csv'))
+    events = pd.read_csv(os.path.join(common.OUT, 'close_calls.csv'))
 
     print('reading the pictures of all runs ...')
     parts = [pictures_of_run(r) for r in runs.itertuples()]
@@ -193,12 +193,12 @@ def main():
     print(f'{len(pictures_all)} pictures, {int(pictures_all.error_centre.notna().sum())} with a usable centre-third error')
 
     matched = pd.concat([matched_comparison(pictures_all, c) for c in ('error_centre', 'error_sides', 'error_all')])
-    matched.to_csv(os.path.join(common.HERE, 'before_close_calls_matched.csv'), index=False, float_format='%.3f')
+    matched.to_csv(os.path.join(common.OUT, 'before_close_calls_matched.csv'), index=False, float_format='%.3f')
     print('\nA) case pictures (2 s before a close call) vs matched control pictures')
     print(matched.round(3).to_string(index=False))
 
     leads = lead_times(events, pictures_all, steps_dir_of)
-    leads.to_csv(os.path.join(common.HERE, 'before_close_calls_events.csv'), index=False, float_format='%.3f')
+    leads.to_csv(os.path.join(common.OUT, 'before_close_calls_events.csv'), index=False, float_format='%.3f')
     leads['group'] = np.where(leads.split == 'test', 'test', 'train+val')
     print('\nB) lead times (seconds before the minimum), by corruption')
     print(leads.groupby('corruption').apply(lead_summary, include_groups=False).round(2).to_string())
