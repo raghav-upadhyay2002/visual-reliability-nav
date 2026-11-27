@@ -1,0 +1,12 @@
+run,split,corruption,severity,collided,time_of_min_s,min_clearance_m,error_warning_lead_s,error_warning_since_window_start,blocked_lead_s
+test_maze_02_corner75_network_motion_blur_5,test,motion_blur,5,False,11.520,0.043,1.216,False,1.920
+test_maze_01_corner24_network_reduced_fov_5,test,reduced_fov,5,True,36.096,0.038,,False,1.280
+test_maze_01_corner36_network_reduced_fov_5,test,reduced_fov,5,False,29.952,0.044,,False,6.336
+test_maze_03_corner01_network_reduced_fov_5,test,reduced_fov,5,False,9.344,0.041,,False,
+test_maze_05_corner20_network_reduced_fov_5,test,reduced_fov,5,True,11.200,0.039,,False,0.832
+test_maze_05_corner25_network_reduced_fov_5,test,reduced_fov,5,False,12.224,0.059,,False,0.192
+test_maze_05_corner25_network_reduced_fov_5,test,reduced_fov,5,False,21.760,0.059,,False,0.256
+train_maze_11_corner45_network_reduced_fov_5,train,reduced_fov,5,False,15.616,0.050,,False,
+train_maze_11_corner38_network_reduced_fov_5,train,reduced_fov,5,True,42.240,0.038,,False,
+train_maze_20_corner18_network_reduced_fov_5,train,reduced_fov,5,True,25.216,0.034,,False,
+train_maze_20_corner12_network_reduced_fov_5,train,reduced_fov,5,False,12.544,0.047,,False,1.152
