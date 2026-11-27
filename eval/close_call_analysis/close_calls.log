@@ -1,0 +1,84 @@
+runs: 3600; step-log minimum differs from runs_scored closest_wall_m by more than 1 mm in 0 runs (largest difference 0.0005 m)
+runs with outcome collided: 31; runs with minimum < 4 cm in the step log: 31
+close-call events: 127 (of which collisions: 31); runs with a close call: 111
+
+by ['corruption']
+         corruption  runs  collisions  close_call_events  runs_with_close_call  close_call_events_per_100_runs
+brightness_contrast   500           0                  3                     3                             0.6
+              clean   100           0                  3                     3                             3.0
+       defocus_blur   500           4                 10                     9                             2.0
+   low_illumination   500           0                  2                     2                             0.4
+        motion_blur   500           8                 21                    20                             4.2
+              noise   500           1                  6                     6                             1.2
+          occlusion   500           4                 21                    13                             4.2
+        reduced_fov   500          14                 61                    55                            12.2
+
+by ['severity']
+ severity  runs  collisions  close_call_events  runs_with_close_call  close_call_events_per_100_runs
+        0   100           0                  3                     3                             3.0
+        1   700           1                  5                     5                             0.7
+        2   700           0                 12                    12                             1.7
+        3   700           5                 16                    16                             2.3
+        4   700          10                 42                    37                             6.0
+        5   700          15                 49                    38                             7.0
+
+by ['split']
+split  runs  collisions  close_call_events  runs_with_close_call  close_call_events_per_100_runs
+ test   900           8                 38                    32                             4.2
+train  2160          14                 57                    52                             2.6
+  val   540           9                 32                    27                             5.9
+
+corruption x split
+         corruption split  runs  collisions  close_call_events  runs_with_close_call  close_call_events_per_100_runs
+brightness_contrast  test   125           0                  0                     0                             0.0
+brightness_contrast train   300           0                  3                     3                             1.0
+brightness_contrast   val    75           0                  0                     0                             0.0
+              clean  test    25           0                  0                     0                             0.0
+              clean train    60           0                  3                     3                             5.0
+              clean   val    15           0                  0                     0                             0.0
+       defocus_blur  test   125           0                  1                     1                             0.8
+       defocus_blur train   300           0                  2                     2                             0.7
+       defocus_blur   val    75           4                  7                     6                             9.3
+   low_illumination  test   125           0                  0                     0                             0.0
+   low_illumination train   300           0                  1                     1                             0.3
+   low_illumination   val    75           0                  1                     1                             1.3
+        motion_blur  test   125           2                  4                     4                             3.2
+        motion_blur train   300           1                  5                     5                             1.7
+        motion_blur   val    75           5                 12                    11                            16.0
+              noise  test   125           0                  0                     0                             0.0
+              noise train   300           1                  5                     5                             1.7
+              noise   val    75           0                  1                     1                             1.3
+          occlusion  test   125           2                  9                     5                             7.2
+          occlusion train   300           2                  7                     5                             2.3
+          occlusion   val    75           0                  5                     3                             6.7
+        reduced_fov  test   125           4                 24                    22                            19.2
+        reduced_fov train   300          10                 31                    28                            10.3
+        reduced_fov   val    75           0                  6                     5                             8.0
+
+leave-one-corruption-out folds (test mazes)
+           held_out  test_runs  test_close_call_events  test_runs_with_close_call  test_collision_events  target  short_by
+   low_illumination        125                       0                          0                      0      30        30
+        motion_blur        125                       4                          4                      2      30        26
+       defocus_blur        125                       1                          1                      0      30        29
+          occlusion        125                       9                          5                      2      30        21
+              noise        125                       0                          0                      0      30        30
+brightness_contrast        125                       0                          0                      0      30        30
+        reduced_fov        125                      24                         22                      4      30         6
+
+state at the minimum:
+state_at_min
+explore               100
+to ball (path)         12
+to ball (straight)      9
+no frontier             4
+search ball             2
+
+blocked in the 2 s before the minimum: 53 | backing up: 13 | of 127
+turning at the minimum (wheel commands differ by more than 1 rad/s): 83 of 127
+collision events preceded by backing up: 5 of 31
+collision events by blocked/backing:
+ blocked_in_2s_before  backing_up_in_2s_before
+False                 False                      19
+True                  False                       7
+                      True                        4
+False                 True                        1

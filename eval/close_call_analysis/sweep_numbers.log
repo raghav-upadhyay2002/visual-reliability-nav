@@ -1,0 +1,72 @@
+1. close-call events per run (all mazes, current starts)
+                              runs  events  events_per_run
+corruption          severity                              
+brightness_contrast 1          100       1            0.01
+                    2          100       0            0.00
+                    3          100       1            0.01
+                    4          100       1            0.01
+                    5          100       0            0.00
+clean               0          100       3            0.03
+defocus_blur        1          100       0            0.00
+                    2          100       2            0.02
+                    3          100       1            0.01
+                    4          100       6            0.06
+                    5          100       1            0.01
+low_illumination    1          100       0            0.00
+                    2          100       1            0.01
+                    3          100       1            0.01
+                    4          100       0            0.00
+                    5          100       0            0.00
+motion_blur         1          100       0            0.00
+                    2          100       0            0.00
+                    3          100       2            0.02
+                    4          100      11            0.11
+                    5          100       8            0.08
+noise               1          100       0            0.00
+                    2          100       1            0.01
+                    3          100       1            0.01
+                    4          100       1            0.01
+                    5          100       3            0.03
+occlusion           1          100       1            0.01
+                    2          100       2            0.02
+                    3          100       2            0.02
+                    4          100       2            0.02
+                    5          100      14            0.14
+reduced_fov         1          100       3            0.03
+                    2          100       6            0.06
+                    3          100       8            0.08
+                    4          100      21            0.21
+                    5          100      23            0.23
+
+2. 127 events; 29 hotspots (>= 2 runs) containing 102 events (80%) -- events inside a hotspot circle (a circle can be counted twice if overlapping)
+       hotspots  events
+split                  
+test          8      27
+train        13      42
+val           8      28
+hotspots per maze (top 8):
+world
+train_maze_12    4
+test_maze_03     3
+test_maze_02     3
+train_maze_13    3
+train_maze_14    3
+train_maze_08    3
+train_maze_02    2
+train_maze_05    1
+hotspots seen under >= 3 different corruptions: 7
+
+3. passage rate at hotspots, severities [4, 5]: runs that drove within 0.25 m of a hotspot
+         corruption  current_events_per_run  runs_needed_current_starts  hotspot_passes  hotspot_events  events_per_hotspot_pass  runs_needed_corner_starts
+   low_illumination                   0.000                         inf              22               0                    0.000                        inf
+        motion_blur                   0.095                     315.789             120              14                    0.117                    257.143
+       defocus_blur                   0.035                     857.143              85               6                    0.071                    425.000
+          occlusion                   0.080                     375.000              56               8                    0.143                    210.000
+              noise                   0.020                    1500.000             121               2                    0.017                   1815.000
+brightness_contrast                   0.005                    6000.000             255               1                    0.004                   7650.000
+        reduced_fov                   0.220                     136.364             210              39                    0.186                    161.538
+
+4. mean simulated time per run in the existing sweeps: 99.4 s (median 55.0 s); runs that reached the ball: median 37.4 s
+   main: 3100 runs, 93.3 simulated hours in 49.7 wall-clock hours = 1.88 simulated hours per hour
+   reduced_fov: 500 runs, 6.1 simulated hours in 1.6 wall-clock hours = 3.80 simulated hours per hour
+   pictures: 5.9 kB per picture set (seen+clean+walls+true), 1.94 sets per simulated second in the sample
