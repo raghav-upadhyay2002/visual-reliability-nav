@@ -13,7 +13,9 @@ reduced_fov train    14       4                     4           2           0.28
 
 same 7 mazes, severity 5, OLD starts (5 per maze):
   motion_blur: old 2 events in 35 runs = 0.057 per run, mean sim time 164 s; pilot 1 events in 49 runs = 0.020 per run, mean sim time 49 s
+      per simulated hour: old 1.3, pilot 1.5
   reduced_fov: old 8 events in 35 runs = 0.229 per run, mean sim time 52 s; pilot 10 events in 49 runs = 0.204 per run, mean sim time 32 s
+      per simulated hour: old 15.9, pilot 22.7
 
 close calls per run by variant (motion_blur + reduced_fov, severity 5):
       runs  events  per_run

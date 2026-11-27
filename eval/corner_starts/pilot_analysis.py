@@ -95,6 +95,7 @@ def main():
         p = runs[runs.corruption == corruption]
         print(f'  {corruption}: old {k} events in {len(o)} runs = {k / len(o):.3f} per run, mean sim time {o.sim_time_s.mean():.0f} s; '
               f'pilot {int(p.events.sum())} events in {len(p)} runs = {p.events.sum() / len(p):.3f} per run, mean sim time {p.sim_time_s.mean():.0f} s')
+        print(f'      per simulated hour: old {k / (o.sim_time_s.sum() / 3600):.1f}, pilot {p.events.sum() / (p.sim_time_s.sum() / 3600):.1f}')
 
     # ---- which start variants produce close calls ----
     starts = pd.read_csv(os.path.join(HERE, 'corner_starts.csv')).rename(columns={'maze': 'world', 'name': 'start'})
