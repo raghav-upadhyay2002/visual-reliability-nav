@@ -13,7 +13,7 @@ What one batch does:
     for each wall source (network = the real method, true = DIAGNOSTIC with perfect wall masks)
       for each camera condition (clean, or a corruption at a severity, see camera_corruption.py)
         for each maze of the chosen splits (controllers/new_main/splits.json)
-          for each start (canonical, swapped, start1, start2, start3)
+          for each start (canonical, swapped, start1, start2, start3; or the corner starts, --starts corner)
             start Webots headless; new_main drives; run_judge.py scores the run and adds a row to runs.csv;
             run_logger.py records every step into steps/<run name>/ (switch off with --no-step-logs)
 
@@ -37,6 +37,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -60,6 +61,24 @@ OUTCOMES = ['success', 'collided', 'timeout', 'stopped', 'crashed']
 def world_file(maze):
     folder = 'testing_worlds' if maze.startswith('test_') else 'training_worlds'
     return PROJECT / folder / f'{maze}.wbt'
+
+
+def corner_starts_of(maze, count=None):
+    """Names of the corner starts (corner01, corner02, ...) stored in the maze's world file
+    (made by eval/corner_starts/make_corner_starts.py). With count: that many, evenly spread over the list."""
+    text = world_file(maze).read_text(encoding='utf-8')
+    names = re.findall(r'[;"](corner\d+)=', text)
+    if count and count < len(names):
+        names = [names[round(i * (len(names) - 1) / (count - 1))] if count > 1 else names[0] for i in range(count)]
+    return names
+
+
+def starts_of(maze, starts, corner_count=None):
+    """The start names to run in one maze: the word 'corner' stands for the maze's corner starts."""
+    names = []
+    for start in starts:
+        names += corner_starts_of(maze, corner_count) if start == 'corner' else [start]
+    return names
 
 
 def split_of(maze):
@@ -99,12 +118,13 @@ def run_name(maze, start, walls, corruption, severity):
 
 
 # ---------- running ----------
-def run_batch(out, mazes, walls_list, conditions, starts, max_time, wall_clock_limit, webots_bin, step_logs, jobs):
+def run_batch(out, mazes, walls_list, conditions, starts, max_time, wall_clock_limit, webots_bin, step_logs, jobs,
+              corner_count=None):
     runs_csv = out / 'runs.csv'
     crashed_csv = out / 'crashed.csv'
     done = {(r['world'], r['start'], r['walls'], *condition_of(r)) for r in read_csv(runs_csv) + read_csv(crashed_csv)}
-    todo = [(m, s, w, c, v) for w in walls_list for c, v in conditions for m in mazes for s in starts
-            if (m, s, w, c, v) not in done]
+    todo = [(m, s, w, c, v) for w in walls_list for c, v in conditions for m in mazes
+            for s in starts_of(m, starts, corner_count) if (m, s, w, c, v) not in done]
     print(f'{len(done)} runs already done, {len(todo)} to run, {jobs} Webots at a time. Results: {out}', flush=True)
     (out / 'one_run').mkdir(exist_ok=True)
     lock = threading.Lock()                       # runs finish in any order: one writer at a time for the csv files
@@ -155,6 +175,8 @@ def score_runs(out):
             world_file(maze), ball, [float(row['start_x']), float(row['final_x'])],
             [float(row['start_y']), float(row['final_y'])])
         spl = compute_spl(row['outcome'], float(row['path_length_m']), route_at_start)
+        if row['start'].startswith('corner'):
+            spl = ''                                   # corner starts are not on the route the SPL is defined for
         if row['outcome'] == 'success' or route_at_start <= 0:
             progress = 1.0                             # (success = within 10 cm of the ball, counts as all the way)
         else:
@@ -162,7 +184,7 @@ def score_runs(out):
         corruption, severity = condition_of(row)
         scored.append(dict(row, corruption=corruption, severity=severity, split=split_of(maze),
                            shortest_route_m=round(route_at_start, 3), route_left_m=round(route_at_end, 3),
-                           spl=round(spl, 3), progress=round(progress, 3)))
+                           spl=round(spl, 3) if spl != '' else '', progress=round(progress, 3)))
     for row in read_csv(out / 'crashed.csv'):
         corruption, severity = condition_of(row)
         scored.append(dict(world=row['world'], start=row['start'], walls=row['walls'], corruption=corruption,
@@ -183,7 +205,7 @@ def group_summary(rows):
     return dict(runs=n, **count,
                 success_rate=round(count['success'] / n, 3) if n else '',
                 collision_rate=round(count['collided'] / n, 3) if n else '',
-                spl=mean([float(r['spl']) for r in rows]),
+                spl=mean([float(r['spl']) for r in rows if r['spl'] != '']),
                 progress=mean([float(r['progress']) for r in rows]),
                 time_to_ball_s=mean([float(r['sim_time_s']) for r in wins], 1),
                 path_m=mean([float(r['path_length_m']) for r in wins], 2),
@@ -269,7 +291,10 @@ def main():
     parser.add_argument('--severities', nargs='+', default=['1', '3', '5'], choices=['1', '2', '3', '4', '5'],
                         help='severity levels of the corruptions (default 1 3 5)')
     parser.add_argument('--mazes', nargs='+', help='only these mazes, e.g. train_maze_01 test_maze_03')
-    parser.add_argument('--starts', nargs='+', default=STARTS)
+    parser.add_argument('--starts', nargs='+', default=STARTS,
+                        help='canonical swapped start1 start2 start3, corner01 ..., or the word corner = all corner starts of each maze')
+    parser.add_argument('--corner-count', type=int,
+                        help='with --starts corner: only this many corner starts per maze (evenly spread over its list)')
     parser.add_argument('--max-time', type=float, default=240, help='simulated seconds per run (default 240)')
     parser.add_argument('--wall-clock-limit', type=float, default=1800,
                         help='real seconds before a stuck Webots is killed (default 1800)')
@@ -294,7 +319,7 @@ def main():
     (out / 'logs').mkdir(parents=True, exist_ok=True)
     mazes = args.mazes or [m for split in args.split for m in SPLITS[split]]
     run_batch(out, mazes, args.walls, conditions, args.starts, args.max_time, args.wall_clock_limit,
-              args.webots_bin, not args.no_step_logs, args.jobs)
+              args.webots_bin, not args.no_step_logs, args.jobs, args.corner_count)
     summarize(out)
 
 
