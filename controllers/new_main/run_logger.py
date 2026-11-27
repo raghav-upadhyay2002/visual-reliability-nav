@@ -26,7 +26,7 @@ import os
 import cv2
 import numpy as np
 
-SAVE_EVERY_S = 0.5      # pictures (and the wall IoU) this often
+SAVE_EVERY_S = 0.25     # pictures (and the wall IoU) this often (was 0.5; one step is 64 ms, so every 4th step = 0.256 s)
 SECTORS = 16            # the camera-lidar beams are summarised into this many direction sectors
 
 
