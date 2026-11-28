@@ -1,0 +1,46 @@
+validation AUC for collisions (H = 2 s), mean over folds:
+ kind      cc   coll
+model              
+pic    0.885  0.859
+sig    0.885  0.896
+labels chosen by validation: {'pic': 'close_call', 'sig': 'collision'}
+fold 0 loco_reduced_fov pic_cc_H2: val AUC 0.855, epoch 6, 14 s
+fold 0 loco_reduced_fov sig_coll_H2: val AUC 0.776, epoch 3, 12 s
+fold 0 loco_occlusion pic_cc_H2: val AUC 0.841, epoch 1, 12 s
+fold 0 loco_occlusion sig_coll_H2: val AUC 0.725, epoch 1, 12 s
+fold 0 loco_motion_blur pic_cc_H2: val AUC 0.894, epoch 5, 11 s
+fold 0 loco_motion_blur sig_coll_H2: val AUC 0.853, epoch 1, 12 s
+fold 0 loco_defocus_blur pic_cc_H2: val AUC 0.768, epoch 5, 12 s
+fold 0 loco_defocus_blur sig_coll_H2: val AUC 0.789, epoch 6, 12 s
+fold 1 loco_reduced_fov pic_cc_H2: val AUC 0.700, epoch 11, 12 s
+fold 1 loco_reduced_fov sig_coll_H2: val AUC 0.922, epoch 7, 12 s
+fold 1 loco_occlusion pic_cc_H2: val AUC 0.798, epoch 4, 12 s
+fold 1 loco_occlusion sig_coll_H2: val AUC 0.807, epoch 6, 13 s
+fold 1 loco_motion_blur pic_cc_H2: val AUC 0.838, epoch 0, 12 s
+fold 1 loco_motion_blur sig_coll_H2: val AUC 0.873, epoch 10, 13 s
+fold 1 loco_defocus_blur pic_cc_H2: val AUC 0.811, epoch 1, 12 s
+fold 1 loco_defocus_blur sig_coll_H2: val AUC 0.766, epoch 7, 13 s
+fold 2 loco_reduced_fov pic_cc_H2: val AUC 0.689, epoch 0, 12 s
+fold 2 loco_reduced_fov sig_coll_H2: val AUC 0.918, epoch 0, 13 s
+fold 2 loco_occlusion pic_cc_H2: val AUC 0.822, epoch 11, 13 s
+fold 2 loco_occlusion sig_coll_H2: val AUC 0.917, epoch 6, 12 s
+fold 2 loco_motion_blur pic_cc_H2: val AUC 0.785, epoch 11, 13 s
+fold 2 loco_motion_blur sig_coll_H2: val AUC 0.960, epoch 7, 13 s
+fold 2 loco_defocus_blur pic_cc_H2: val AUC 0.796, epoch 10, 13 s
+fold 2 loco_defocus_blur sig_coll_H2: val AUC 0.928, epoch 1, 13 s
+fold 3 loco_reduced_fov pic_cc_H2: val AUC 0.886, epoch 11, 13 s
+fold 3 loco_reduced_fov sig_coll_H2: val AUC 0.998, epoch 5, 13 s
+fold 3 loco_occlusion pic_cc_H2: val AUC 0.889, epoch 2, 13 s
+fold 3 loco_occlusion sig_coll_H2: val AUC 0.888, epoch 1, 13 s
+fold 3 loco_motion_blur pic_cc_H2: val AUC 0.863, epoch 1, 13 s
+fold 3 loco_motion_blur sig_coll_H2: val AUC 0.931, epoch 0, 13 s
+fold 3 loco_defocus_blur pic_cc_H2: val AUC 0.856, epoch 0, 13 s
+fold 3 loco_defocus_blur sig_coll_H2: val AUC 0.928, epoch 6, 13 s
+fold 4 loco_reduced_fov pic_cc_H2: val AUC 0.768, epoch 5, 12 s
+fold 4 loco_reduced_fov sig_coll_H2: val AUC 0.933, epoch 7, 13 s
+fold 4 loco_occlusion pic_cc_H2: val AUC 0.816, epoch 10, 12 s
+fold 4 loco_occlusion sig_coll_H2: val AUC 0.928, epoch 2, 13 s
+fold 4 loco_motion_blur pic_cc_H2: val AUC 0.807, epoch 6, 13 s
+fold 4 loco_motion_blur sig_coll_H2: val AUC 0.871, epoch 8, 13 s
+fold 4 loco_defocus_blur pic_cc_H2: val AUC 0.851, epoch 1, 12 s
+fold 4 loco_defocus_blur sig_coll_H2: val AUC 0.855, epoch 0, 13 s

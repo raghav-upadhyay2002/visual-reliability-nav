@@ -1,0 +1,106 @@
+validation AUC for collisions (H = 2 s), mean over folds:
+ kind      cc   coll
+model              
+pic    0.885  0.859
+sig    0.885  0.896
+labels (chosen in round 1): {'pic': 'close_call', 'sig': 'collision'}
+fold 0 seed 0 ood_vib: clean val score 0.01551 (untrained) -> 25.27 (train 35.63), 27 s
+fold 0 seed 0 ood_ae: clean val score 0.03376 (untrained) -> 0.001803 (train 0.002722), 22 s
+fold 0 seed 0 pic: val AUC 0.701, 10 s
+fold 0 seed 0 sig: val AUC 0.761, 10 s
+fold 0 seed 1 ood_vib: clean val score 0.01105 (untrained) -> 26.84 (train 35.38), 23 s
+fold 0 seed 1 ood_ae: clean val score 0.03382 (untrained) -> 0.001527 (train 0.002577), 21 s
+fold 0 seed 1 pic: val AUC 0.806, 10 s
+fold 0 seed 1 sig: val AUC 0.795, 10 s
+fold 0 seed 2 ood_vib: clean val score 0.02053 (untrained) -> 26.93 (train 36.53), 27 s
+fold 0 seed 2 ood_ae: clean val score 0.0335 (untrained) -> 0.00155 (train 0.002628), 25 s
+fold 0 seed 2 pic: val AUC 0.797, 11 s
+fold 0 seed 2 sig: val AUC 0.769, 12 s
+fold 0 seed 3 ood_vib: clean val score 0.01732 (untrained) -> 27.27 (train 36.33), 27 s
+fold 0 seed 3 ood_ae: clean val score 0.0323 (untrained) -> 0.001574 (train 0.002709), 25 s
+fold 0 seed 3 pic: val AUC 0.783, 11 s
+fold 0 seed 3 sig: val AUC 0.771, 12 s
+fold 0 seed 4 ood_vib: clean val score 0.01519 (untrained) -> 28.2 (train 37.33), 29 s
+fold 0 seed 4 ood_ae: clean val score 0.03138 (untrained) -> 0.001753 (train 0.00267), 26 s
+fold 0 seed 4 pic: val AUC 0.818, 11 s
+fold 0 seed 4 sig: val AUC 0.782, 12 s
+fold 1 seed 0 ood_vib: clean val score 0.01941 (untrained) -> 39.81 (train 28.6), 27 s
+fold 1 seed 0 ood_ae: clean val score 0.06875 (untrained) -> 0.006046 (train 0.002342), 25 s
+fold 1 seed 0 pic: val AUC 0.696, 12 s
+fold 1 seed 0 sig: val AUC 0.733, 12 s
+fold 1 seed 1 ood_vib: clean val score 0.01134 (untrained) -> 41.62 (train 28.87), 28 s
+fold 1 seed 1 ood_ae: clean val score 0.06889 (untrained) -> 0.005355 (train 0.001954), 24 s
+fold 1 seed 1 pic: val AUC 0.608, 12 s
+fold 1 seed 1 sig: val AUC 0.483, 12 s
+fold 1 seed 2 ood_vib: clean val score 0.0212 (untrained) -> 39.19 (train 28.71), 29 s
+fold 1 seed 2 ood_ae: clean val score 0.06804 (untrained) -> 0.005805 (train 0.00203), 25 s
+fold 1 seed 2 pic: val AUC 0.741, 12 s
+fold 1 seed 2 sig: val AUC 0.618, 12 s
+fold 1 seed 3 ood_vib: clean val score 0.01795 (untrained) -> 42.08 (train 28.67), 29 s
+fold 1 seed 3 ood_ae: clean val score 0.06601 (untrained) -> 0.005823 (train 0.002085), 26 s
+fold 1 seed 3 pic: val AUC 0.630, 12 s
+fold 1 seed 3 sig: val AUC 0.762, 12 s
+fold 1 seed 4 ood_vib: clean val score 0.01559 (untrained) -> 40.17 (train 27.8), 29 s
+fold 1 seed 4 ood_ae: clean val score 0.06587 (untrained) -> 0.005963 (train 0.002168), 26 s
+fold 1 seed 4 pic: val AUC 0.606, 12 s
+fold 1 seed 4 sig: val AUC 0.560, 12 s
+fold 2 seed 0 ood_vib: clean val score 0.01891 (untrained) -> 25.2 (train 26.21), 28 s
+fold 2 seed 0 ood_ae: clean val score 0.04556 (untrained) -> 0.003135 (train 0.002038), 25 s
+fold 2 seed 0 pic: val AUC 0.788, 12 s
+fold 2 seed 0 sig: val AUC 0.824, 13 s
+fold 2 seed 1 ood_vib: clean val score 0.01092 (untrained) -> 23.98 (train 25.69), 29 s
+fold 2 seed 1 ood_ae: clean val score 0.04573 (untrained) -> 0.003945 (train 0.001955), 26 s
+fold 2 seed 1 pic: val AUC 0.845, 12 s
+fold 2 seed 1 sig: val AUC 0.903, 13 s
+fold 2 seed 2 ood_vib: clean val score 0.01978 (untrained) -> 25.01 (train 25.62), 30 s
+fold 2 seed 2 ood_ae: clean val score 0.04521 (untrained) -> 0.003783 (train 0.002092), 26 s
+fold 2 seed 2 pic: val AUC 0.771, 12 s
+fold 2 seed 2 sig: val AUC 0.890, 13 s
+fold 2 seed 3 ood_vib: clean val score 0.017 (untrained) -> 25.43 (train 27.09), 30 s
+fold 2 seed 3 ood_ae: clean val score 0.04534 (untrained) -> 0.003743 (train 0.002045), 27 s
+fold 2 seed 3 pic: val AUC 0.807, 13 s
+fold 2 seed 3 sig: val AUC 0.931, 13 s
+fold 2 seed 4 ood_vib: clean val score 0.01497 (untrained) -> 24.36 (train 25.63), 29 s
+fold 2 seed 4 ood_ae: clean val score 0.04432 (untrained) -> 0.003986 (train 0.001924), 26 s
+fold 2 seed 4 pic: val AUC 0.818, 13 s
+fold 2 seed 4 sig: val AUC 0.859, 13 s
+fold 3 seed 0 ood_vib: clean val score 0.01949 (untrained) -> 33.54 (train 27.96), 28 s
+fold 3 seed 0 ood_ae: clean val score 0.03924 (untrained) -> 0.009816 (train 0.001908), 26 s
+fold 3 seed 0 pic: val AUC 0.812, 13 s
+fold 3 seed 0 sig: val AUC 0.877, 13 s
+fold 3 seed 1 ood_vib: clean val score 0.01113 (untrained) -> 32.73 (train 27.36), 29 s
+fold 3 seed 1 ood_ae: clean val score 0.03933 (untrained) -> 0.0132 (train 0.001948), 26 s
+fold 3 seed 1 pic: val AUC 0.813, 13 s
+fold 3 seed 1 sig: val AUC 0.916, 14 s
+fold 3 seed 2 ood_vib: clean val score 0.02172 (untrained) -> 33.03 (train 27.95), 28 s
+fold 3 seed 2 ood_ae: clean val score 0.03915 (untrained) -> 0.01063 (train 0.001708), 26 s
+fold 3 seed 2 pic: val AUC 0.824, 13 s
+fold 3 seed 2 sig: val AUC 0.901, 13 s
+fold 3 seed 3 ood_vib: clean val score 0.01787 (untrained) -> 32.21 (train 27.69), 29 s
+fold 3 seed 3 ood_ae: clean val score 0.03977 (untrained) -> 0.01017 (train 0.001805), 26 s
+fold 3 seed 3 pic: val AUC 0.854, 13 s
+fold 3 seed 3 sig: val AUC 0.920, 13 s
+fold 3 seed 4 ood_vib: clean val score 0.01599 (untrained) -> 32.39 (train 27.29), 29 s
+fold 3 seed 4 ood_ae: clean val score 0.04003 (untrained) -> 0.009764 (train 0.001809), 26 s
+fold 3 seed 4 pic: val AUC 0.804, 13 s
+fold 3 seed 4 sig: val AUC 0.915, 14 s
+fold 4 seed 0 ood_vib: clean val score 0.0191 (untrained) -> 28.95 (train 28.84), 29 s
+fold 4 seed 0 ood_ae: clean val score 0.04108 (untrained) -> 0.002986 (train 0.002106), 26 s
+fold 4 seed 0 pic: val AUC 0.767, 12 s
+fold 4 seed 0 sig: val AUC 0.905, 13 s
+fold 4 seed 1 ood_vib: clean val score 0.01105 (untrained) -> 25.9 (train 28.5), 29 s
+fold 4 seed 1 ood_ae: clean val score 0.04131 (untrained) -> 0.002516 (train 0.001652), 27 s
+fold 4 seed 1 pic: val AUC 0.730, 12 s
+fold 4 seed 1 sig: val AUC 0.864, 13 s
+fold 4 seed 2 ood_vib: clean val score 0.02067 (untrained) -> 25.97 (train 28.28), 29 s
+fold 4 seed 2 ood_ae: clean val score 0.04012 (untrained) -> 0.003064 (train 0.001714), 26 s
+fold 4 seed 2 pic: val AUC 0.639, 12 s
+fold 4 seed 2 sig: val AUC 0.853, 13 s
+fold 4 seed 3 ood_vib: clean val score 0.01742 (untrained) -> 27.81 (train 29.18), 29 s
+fold 4 seed 3 ood_ae: clean val score 0.03839 (untrained) -> 0.003165 (train 0.001616), 26 s
+fold 4 seed 3 pic: val AUC 0.775, 12 s
+fold 4 seed 3 sig: val AUC 0.849, 13 s
+fold 4 seed 4 ood_vib: clean val score 0.01553 (untrained) -> 25.3 (train 27.79), 29 s
+fold 4 seed 4 ood_ae: clean val score 0.03838 (untrained) -> 0.002772 (train 0.001963), 26 s
+fold 4 seed 4 pic: val AUC 0.720, 12 s
+fold 4 seed 4 sig: val AUC 0.761, 13 s

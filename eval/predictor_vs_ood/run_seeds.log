@@ -1,0 +1,25 @@
+validation AUC for collisions (H = 2 s), mean over folds:
+ kind      cc   coll
+model              
+pic    0.885  0.859
+sig    0.885  0.896
+fold 0 seed 1 pic_cc_H2: val AUC 0.805
+fold 0 seed 1 sig_coll_H2: val AUC 0.783
+fold 0 seed 2 pic_cc_H2: val AUC 0.832
+fold 0 seed 2 sig_coll_H2: val AUC 0.818
+fold 1 seed 1 pic_cc_H2: val AUC 0.839
+fold 1 seed 1 sig_coll_H2: val AUC 0.828
+fold 1 seed 2 pic_cc_H2: val AUC 0.802
+fold 1 seed 2 sig_coll_H2: val AUC 0.905
+fold 2 seed 1 pic_cc_H2: val AUC 0.847
+fold 2 seed 1 sig_coll_H2: val AUC 0.922
+fold 2 seed 2 pic_cc_H2: val AUC 0.829
+fold 2 seed 2 sig_coll_H2: val AUC 0.918
+fold 3 seed 1 pic_cc_H2: val AUC 0.872
+fold 3 seed 1 sig_coll_H2: val AUC 0.935
+fold 3 seed 2 pic_cc_H2: val AUC 0.897
+fold 3 seed 2 sig_coll_H2: val AUC 0.953
+fold 4 seed 1 pic_cc_H2: val AUC 0.791
+fold 4 seed 1 sig_coll_H2: val AUC 0.955
+fold 4 seed 2 pic_cc_H2: val AUC 0.847
+fold 4 seed 2 sig_coll_H2: val AUC 0.913
