@@ -1,0 +1,5 @@
+corruption,limit_s,old_events_sev45,need_new,start_type,old_per_hour,corner_per_hour,events_per_run,events_behind_rate,runs_per_maze_and_severity,runs,mean_sim_s,sim_hours,wall_hours,runs_if_rate_high,runs_if_rate_low
+reduced_fov,60,44,0,corner,17.05,22.69,0.204,10,0,0,32.4,0.0,0.0,0,
+occlusion,60,16,24,old-style (random start),3.89,,0.06,12,13,520,55.6,8.0,3.3,338,767.0
+motion_blur,60,19,21,old-style (random start),5.28,1.49,0.07,14,10,400,47.7,5.3,2.2,261,555.0
+defocus_blur,120,7,33,old-style (random start),0.55,,0.015,3,69,2760,97.4,74.7,31.1,1235,7486.0
