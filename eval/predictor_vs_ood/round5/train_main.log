@@ -1,0 +1,100 @@
+main__pic_cc_H3_s0__fold0, val AUC 0.767, epoch 9, 15 s
+main__sig_cc_H3_s0__fold0, val AUC 0.841, epoch 5, 11 s
+main__ood_vib_s0__fold0, 31 s
+main__ood_ae_s0__fold0, 29 s
+main__pic_cc_H3_s1__fold0, val AUC 0.857, epoch 7, 12 s
+main__sig_cc_H3_s1__fold0, val AUC 0.822, epoch 9, 11 s
+main__ood_vib_s1__fold0, 26 s
+main__ood_ae_s1__fold0, 22 s
+main__pic_cc_H3_s2__fold0, val AUC 0.857, epoch 3, 11 s
+main__sig_cc_H3_s2__fold0, val AUC 0.891, epoch 1, 11 s
+main__ood_vib_s2__fold0, 25 s
+main__ood_ae_s2__fold0, 23 s
+main__pic_cc_H3_s3__fold0, val AUC 0.787, epoch 1, 11 s
+main__sig_cc_H3_s3__fold0, val AUC 0.828, epoch 1, 11 s
+main__ood_vib_s3__fold0, 26 s
+main__ood_ae_s3__fold0, 23 s
+main__pic_cc_H3_s4__fold0, val AUC 0.736, epoch 10, 11 s
+main__sig_cc_H3_s4__fold0, val AUC 0.795, epoch 6, 11 s
+main__ood_vib_s4__fold0, 25 s
+main__ood_ae_s4__fold0, 24 s
+main__pic_cc_H3_s0__fold1, val AUC 0.731, epoch 5, 10 s
+main__sig_cc_H3_s0__fold1, val AUC 0.724, epoch 10, 11 s
+main__ood_vib_s0__fold1, 25 s
+main__ood_ae_s0__fold1, 22 s
+main__pic_cc_H3_s1__fold1, val AUC 0.648, epoch 5, 11 s
+main__sig_cc_H3_s1__fold1, val AUC 0.703, epoch 0, 12 s
+main__ood_vib_s1__fold1, 26 s
+main__ood_ae_s1__fold1, 22 s
+main__pic_cc_H3_s2__fold1, val AUC 0.685, epoch 5, 11 s
+main__sig_cc_H3_s2__fold1, val AUC 0.756, epoch 0, 11 s
+main__ood_vib_s2__fold1, 25 s
+main__ood_ae_s2__fold1, 23 s
+main__pic_cc_H3_s3__fold1, val AUC 0.626, epoch 9, 11 s
+main__sig_cc_H3_s3__fold1, val AUC 0.761, epoch 9, 12 s
+main__ood_vib_s3__fold1, 24 s
+main__ood_ae_s3__fold1, 22 s
+main__pic_cc_H3_s4__fold1, val AUC 0.587, epoch 1, 11 s
+main__sig_cc_H3_s4__fold1, val AUC 0.693, epoch 11, 11 s
+main__ood_vib_s4__fold1, 25 s
+main__ood_ae_s4__fold1, 24 s
+main__pic_cc_H3_s0__fold2, val AUC 0.793, epoch 11, 11 s
+main__sig_cc_H3_s0__fold2, val AUC 0.807, epoch 7, 12 s
+main__ood_vib_s0__fold2, 25 s
+main__ood_ae_s0__fold2, 23 s
+main__pic_cc_H3_s1__fold2, val AUC 0.802, epoch 8, 12 s
+main__sig_cc_H3_s1__fold2, val AUC 0.843, epoch 7, 12 s
+main__ood_vib_s1__fold2, 26 s
+main__ood_ae_s1__fold2, 23 s
+main__pic_cc_H3_s2__fold2, val AUC 0.796, epoch 5, 12 s
+main__sig_cc_H3_s2__fold2, val AUC 0.847, epoch 8, 12 s
+main__ood_vib_s2__fold2, 25 s
+main__ood_ae_s2__fold2, 22 s
+main__pic_cc_H3_s3__fold2, val AUC 0.806, epoch 11, 11 s
+main__sig_cc_H3_s3__fold2, val AUC 0.858, epoch 6, 12 s
+main__ood_vib_s3__fold2, 26 s
+main__ood_ae_s3__fold2, 24 s
+main__pic_cc_H3_s4__fold2, val AUC 0.808, epoch 11, 12 s
+main__sig_cc_H3_s4__fold2, val AUC 0.804, epoch 10, 12 s
+main__ood_vib_s4__fold2, 29 s
+main__ood_ae_s4__fold2, 25 s
+main__pic_cc_H3_s0__fold3, val AUC 0.895, epoch 7, 12 s
+main__sig_cc_H3_s0__fold3, val AUC 0.871, epoch 11, 12 s
+main__ood_vib_s0__fold3, 26 s
+main__ood_ae_s0__fold3, 23 s
+main__pic_cc_H3_s1__fold3, val AUC 0.851, epoch 5, 12 s
+main__sig_cc_H3_s1__fold3, val AUC 0.879, epoch 4, 12 s
+main__ood_vib_s1__fold3, 26 s
+main__ood_ae_s1__fold3, 23 s
+main__pic_cc_H3_s2__fold3, val AUC 0.839, epoch 8, 12 s
+main__sig_cc_H3_s2__fold3, val AUC 0.879, epoch 2, 12 s
+main__ood_vib_s2__fold3, 26 s
+main__ood_ae_s2__fold3, 23 s
+main__pic_cc_H3_s3__fold3, val AUC 0.834, epoch 11, 12 s
+main__sig_cc_H3_s3__fold3, val AUC 0.906, epoch 10, 13 s
+main__ood_vib_s3__fold3, 25 s
+main__ood_ae_s3__fold3, 23 s
+main__pic_cc_H3_s4__fold3, val AUC 0.862, epoch 6, 11 s
+main__sig_cc_H3_s4__fold3, val AUC 0.860, epoch 9, 13 s
+main__ood_vib_s4__fold3, 26 s
+main__ood_ae_s4__fold3, 24 s
+main__pic_cc_H3_s0__fold4, val AUC 0.787, epoch 2, 11 s
+main__sig_cc_H3_s0__fold4, val AUC 0.837, epoch 7, 12 s
+main__ood_vib_s0__fold4, 25 s
+main__ood_ae_s0__fold4, 24 s
+main__pic_cc_H3_s1__fold4, val AUC 0.777, epoch 5, 12 s
+main__sig_cc_H3_s1__fold4, val AUC 0.848, epoch 3, 12 s
+main__ood_vib_s1__fold4, 26 s
+main__ood_ae_s1__fold4, 23 s
+main__pic_cc_H3_s2__fold4, val AUC 0.695, epoch 3, 12 s
+main__sig_cc_H3_s2__fold4, val AUC 0.812, epoch 6, 12 s
+main__ood_vib_s2__fold4, 25 s
+main__ood_ae_s2__fold4, 24 s
+main__pic_cc_H3_s3__fold4, val AUC 0.796, epoch 9, 11 s
+main__sig_cc_H3_s3__fold4, val AUC 0.846, epoch 9, 12 s
+main__ood_vib_s3__fold4, 25 s
+main__ood_ae_s3__fold4, 23 s
+main__pic_cc_H3_s4__fold4, val AUC 0.772, epoch 4, 11 s
+main__sig_cc_H3_s4__fold4, val AUC 0.818, epoch 4, 11 s
+main__ood_vib_s4__fold4, 24 s
+main__ood_ae_s4__fold4, 24 s

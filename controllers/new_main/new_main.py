@@ -10,6 +10,9 @@ COLLECT = os.environ.get('NAV_COLLECT') in ('1', 'test')
 # Live wall view (viewer.py): drive with the arrow keys and watch what the wall network sees.
 # Off by default. Switch it on with the environment variable NAV_VIEW=1.
 VIEW = os.environ.get('NAV_VIEW') == '1'
+# Warning monitor (monitor.py): a failure predictor watches the camera picture and makes the robot stop for 1 s when it warns.
+# Off by default. Switch it on with the environment variable NAV_MONITOR=ours|ours_pic|ood|random|slow (the navigator itself is unchanged).
+MONITOR = os.environ.get('NAV_MONITOR')
 
 Robot = Supervisor()
 timeStep = int(Robot.getBasicTimeStep())
@@ -24,6 +27,10 @@ if VIEW:
 
 # Normal run: drive through the maze and find the ball (navigator.py, settings explained there).
 log = SensorLogger(Robot, timeStep, LOGGER)
-from navigator import drive
-drive(Robot, timeStep, every_step=log.step)
+if MONITOR:
+    from monitor import drive_with_monitor
+    drive_with_monitor(Robot, timeStep, MONITOR, every_step=log.step)
+else:
+    from navigator import drive
+    drive(Robot, timeStep, every_step=log.step)
 log.close()
