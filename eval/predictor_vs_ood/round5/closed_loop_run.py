@@ -11,7 +11,7 @@ Conditions (controllers/new_main/monitor.py, switched on by NAV_MONITOR):
   slow    no warnings; the whole run at the speed that gives the same total run time as 'ours' (per corruption)
 Response to a warning (the same for all): stop 1.0 s, then the navigator drives again.
 Test mazes 1-5 (the models of fold k never saw test_maze_0k), the same starts for every condition: the 5 fixed starts (canonical,
-swapped, start1-3) and 7 corner starts per maze; corruptions reduced_fov, occlusion, motion_blur at severity 5 (danger) and noise 5
+swapped, start1-3) and 5 corner starts per maze; corruptions reduced_fov, occlusion, motion_blur at severity 5 (danger) and noise 5
 (no-danger check; the 5 fixed starts only). Time limit 90 s. One folder per condition and corruption under eval/results/nav_closed_loop_<date>/.
 """
 
@@ -33,7 +33,7 @@ CORRUPTIONS = DANGER + ['noise']
 MAX_TIME = 90
 
 
-def run(condition, corruption, extra_env=None, mazes=MAZES, starts=None, corner_count=7):
+def run(condition, corruption, extra_env=None, mazes=MAZES, starts=None, corner_count=5):
     folder = os.path.join(OUT, f'{condition}__{corruption}')
     env = dict(os.environ)
     env.pop('NAV_MONITOR', None)

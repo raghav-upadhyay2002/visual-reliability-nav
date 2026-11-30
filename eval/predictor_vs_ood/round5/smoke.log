@@ -1,0 +1,70 @@
+>> none occlusion 
+0 runs already done, 2 to run, 5 Webots at a time. Results: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\none__occlusion
+[1/2] test_maze_01_canonical_network_occlusion_5 -> timeout after 90 s (took 101 s, about 0.0 h left)
+[2/2] test_maze_01_start1_network_occlusion_5 -> timeout after 90 s (took 124 s, about 0.0 h left)
+# Navigator results
+
+walls = network: the real method (camera -> wall network). walls = true: DIAGNOSTIC, perfect wall masks from the simulator.
+
+## All mazes
+
+| walls | corruption | severity | split | runs | success | collided | timeout | stopped | crashed | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full tables: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\none__occlusion\summary.md
+>> ours occlusion 
+0 runs already done, 2 to run, 5 Webots at a time. Results: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\ours__occlusion
+[1/2] test_maze_01_canonical_network_occlusion_5 -> timeout after 90 s (took 79 s, about 0.0 h left)
+[2/2] test_maze_01_start1_network_occlusion_5 -> timeout after 90 s (took 94 s, about 0.0 h left)
+# Navigator results
+
+walls = network: the real method (camera -> wall network). walls = true: DIAGNOSTIC, perfect wall masks from the simulator.
+
+## All mazes
+
+| walls | corruption | severity | split | runs | success | collided | timeout | stopped | crashed | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full tables: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\ours__occlusion\summary.md
+>> ood occlusion 
+0 runs already done, 2 to run, 5 Webots at a time. Results: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\ood__occlusion
+[1/2] test_maze_01_canonical_network_occlusion_5 -> timeout after 90 s (took 57 s, about 0.0 h left)
+[2/2] test_maze_01_start1_network_occlusion_5 -> timeout after 90 s (took 78 s, about 0.0 h left)
+# Navigator results
+
+walls = network: the real method (camera -> wall network). walls = true: DIAGNOSTIC, perfect wall masks from the simulator.
+
+## All mazes
+
+| walls | corruption | severity | split | runs | success | collided | timeout | stopped | crashed | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full tables: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\ood__occlusion\summary.md
+>> random occlusion {'NAV_MONITOR_RATE': '0.3'}
+0 runs already done, 2 to run, 5 Webots at a time. Results: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\random__occlusion
+[1/2] test_maze_01_canonical_network_occlusion_5 -> timeout after 90 s (took 50 s, about 0.0 h left)
+[2/2] test_maze_01_start1_network_occlusion_5 -> timeout after 90 s (took 93 s, about 0.0 h left)
+# Navigator results
+
+walls = network: the real method (camera -> wall network). walls = true: DIAGNOSTIC, perfect wall masks from the simulator.
+
+## All mazes
+
+| walls | corruption | severity | split | runs | success | collided | timeout | stopped | crashed | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full tables: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\random__occlusion\summary.md
+>> slow occlusion {'NAV_MONITOR_SPEED': '0.8'}
+0 runs already done, 2 to run, 5 Webots at a time. Results: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\slow__occlusion
+[1/2] test_maze_01_canonical_network_occlusion_5 -> timeout after 90 s (took 60 s, about 0.0 h left)
+[2/2] test_maze_01_start1_network_occlusion_5 -> timeout after 90 s (took 113 s, about 0.0 h left)
+# Navigator results
+
+walls = network: the real method (camera -> wall network). walls = true: DIAGNOSTIC, perfect wall masks from the simulator.
+
+## All mazes
+
+| walls | corruption | severity | split | runs | success | collided | timeout | stopped | crashed | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+Full tables: C:\projects\visual-reliability-nav\eval\results\nav_closed_loop_2026-11-29_smoke\slow__occlusion\summary.md
