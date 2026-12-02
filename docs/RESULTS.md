@@ -1,103 +1,99 @@
-# Results
+# Driving results
 
-Current status of `controllers/new_main/` (the active controller: wall-finding network + map +
-frontier exploration). For the retired `maze_nav` controller's results on the retired 16-maze set
-(color-based detection, corruption sweep, early-failure prediction), see
-[`docs/RESULTS_maze_nav_baseline.md`](RESULTS_maze_nav_baseline.md) -- different controller,
-different maze set, not comparable to the numbers below.
+How well the robot (`controllers/new_main/`) reaches the ball. Failure prediction is in
+[eval/README.md](../eval/README.md).
 
-## Latest full sweep (2026-10-08)
+20 mazes (15 in `training_worlds/`, 5 in `testing_worlds/`) x 5 starts (`canonical`, `swapped`, `start1`-`start3`),
+real wall network, 240 s of simulated time per run. One run per combination. "No collision" is success + timeout and
+is **not** success. Progress is the share of the shortest route covered; path is the mean distance driven.
 
-- Source: `eval/nav_eval.py`, batch `eval/results/nav_2026-10-08_1501/` (not in git --
-  reproduce with `python eval/nav_eval.py`; see the README's "Evaluating the full navigator"
-  section).
-- 100 runs per wall source: 20 mazes (15 `training_worlds` + 5 `testing_worlds`) x 5 starts
-  (`canonical`, `swapped`, `start1`, `start2`, `start3`).
-- `walls = network`: the real method (camera -> wall network -> map). `walls = true`: DIAGNOSTIC,
-  perfect wall masks from the simulator instead of the network's prediction -- run alongside the
-  real one to see how much headroom the wall network itself is leaving on the table.
-- **Clean camera only.** The corruptions used in the `maze_nav` analysis are not wired into
-  `new_main` yet (see README), so nothing here says anything about reliability under corruption.
+## Clean camera
 
-### Headline
+100/100 success, 0 collisions, 0 timeouts, in two separate batches (2026-10-08 and the clean runs of the
+2026-10-29 sweep, where SPL was 0.795).
 
-**100/100 (100%) success with the real wall network** -- zero collisions, zero timeouts, across
-every training, validation, and test maze.
+Diagnostic from 2026-10-08, with perfect wall masks from the simulator (`NAV_WALLS=true`): 99/100 success,
+1 collision (train_maze_14). So with a clean camera the wall network is not what limits the robot. This diagnostic
+has not been run under corruption.
 
-| walls | split | runs | success | collided | timeout | success_rate | spl | progress | time_to_ball_s | closest_wall_cm |
-|---|---|---|---|---|---|---|---|---|---|---|
-| network | train | 60 | 60 | 0 | 0 | 1.0 | 0.793 | 1.0 | 41.0 | 5.5 |
-| network | val | 15 | 15 | 0 | 0 | 1.0 | 0.886 | 1.0 | 26.4 | 6.0 |
-| network | test | 25 | 25 | 0 | 0 | 1.0 | 0.77 | 1.0 | 55.5 | 6.9 |
-| network | **all** | **100** | **100** | **0** | **0** | **1.0** | **0.801** | **1.0** | 42.4 | 5.5 |
-| true | train | 60 | 59 | 1 | 0 | 0.983 | 0.8 | 0.985 | 40.0 | 4.0 |
-| true | val | 15 | 15 | 0 | 0 | 1.0 | 0.858 | 1.0 | 28.0 | 7.0 |
-| true | test | 25 | 25 | 0 | 0 | 1.0 | 0.827 | 1.0 | 45.3 | 8.0 |
-| true | all | 100 | 99 | 1 | 0 | 0.99 | 0.815 | 0.991 | 39.6 | 4.0 |
+## Camera corruptions (3,600 runs including clean)
 
-`spl` = success x shortest route / max(shortest route, path driven) (0 for a failed run). `progress`
-= share of the shortest route covered. `time_to_ball_s` is the mean over successful runs;
-`closest_wall_cm` is the closest the robot centre came to any wall in any run of that row
-(collision is below 4 cm).
+Sources: `nav_corruption_sweep_frozen_2026-10-29_1114` and, for reduced_fov, `nav_reduced_fov_crop_2026-11-01_1258`
+(both under `eval/results/`, not in git). reduced_fov was changed to a truly narrower picture; the earlier
+black-bar version in the first batch is not used.
 
-### Per maze (walls = network)
-
-| maze | runs | success_rate | spl | time_to_ball_s | closest_wall_cm |
-|---|---|---|---|---|---|
-| test_maze_01 | 5 | 1.0 | 0.967 | 36.9 | 7.8 |
-| test_maze_02 | 5 | 1.0 | 0.628 | 86.9 | 8.2 |
-| test_maze_03 | 5 | 1.0 | 0.833 | 42.6 | 6.9 |
-| test_maze_04 | 5 | 1.0 | 0.89 | 25.1 | 9.1 |
-| test_maze_05 | 5 | 1.0 | 0.533 | 86.2 | 8.5 |
-| train_maze_01 | 5 | 1.0 | 0.802 | 58.4 | 8.0 |
-| train_maze_02 | 5 | 1.0 | 0.84 | 28.0 | 7.4 |
-| train_maze_04 | 5 | 1.0 | 0.998 | 22.4 | 12.1 |
-| train_maze_05 | 5 | 1.0 | 0.997 | 15.9 | 7.7 |
-| train_maze_06 | 5 | 1.0 | 0.822 | 35.0 | 8.5 |
-| train_maze_08 | 5 | 1.0 | 0.957 | 19.7 | 7.5 |
-| train_maze_09 | 5 | 1.0 | 0.857 | 22.9 | 9.7 |
-| train_maze_10 | 5 | 1.0 | 0.898 | 28.5 | 9.5 |
-| train_maze_11 | 5 | 1.0 | 0.708 | 32.9 | 7.1 |
-| train_maze_12 | 5 | 1.0 | 0.486 | 81.7 | 7.1 |
-| train_maze_13 | 5 | 1.0 | 0.862 | 31.6 | 6.0 |
-| train_maze_14 | 5 | 1.0 | 0.771 | 50.0 | 5.5 |
-| train_maze_16 | 5 | 1.0 | 0.645 | 49.2 | 7.7 |
-| train_maze_18 | 5 | 1.0 | 0.673 | 54.6 | 10.0 |
-| train_maze_20 | 5 | 1.0 | 0.864 | 40.5 | 10.4 |
-
-Full table (both wall sources, every maze) is in `eval/results/nav_2026-10-08_1501/summary.md`.
+| camera | severity | runs | success | collided | timeout | no collision | progress | path (m) |
+|---|---|---|---|---|---|---|---|---|
+| clean | - | 100 | 100 | 0 | 0 | 100% | 1.00 | 2.74 |
+| brightness_contrast | 1 | 100 | 94 | 0 | 6 | 100% | 0.94 | 4.83 |
+| brightness_contrast | 2 | 100 | 94 | 0 | 6 | 100% | 0.96 | 5.26 |
+| brightness_contrast | 3 | 100 | 95 | 0 | 5 | 100% | 0.96 | 4.72 |
+| brightness_contrast | 4 | 100 | 97 | 0 | 3 | 100% | 0.97 | 4.48 |
+| brightness_contrast | 5 | 100 | 96 | 0 | 4 | 100% | 0.97 | 4.73 |
+| reduced_fov | 1 | 100 | 99 | 1 | 0 | 99% | 0.99 | 2.67 |
+| reduced_fov | 2 | 100 | 100 | 0 | 0 | 100% | 1.00 | 3.05 |
+| reduced_fov | 3 | 100 | 98 | 2 | 0 | 98% | 0.99 | 2.86 |
+| reduced_fov | 4 | 100 | 97 | 3 | 0 | 97% | 0.98 | 3.00 |
+| reduced_fov | 5 | 100 | 92 | 8 | 0 | 92% | 0.96 | 2.74 |
+| noise | 1 | 100 | 100 | 0 | 0 | 100% | 1.00 | 3.07 |
+| noise | 2 | 100 | 100 | 0 | 0 | 100% | 1.00 | 2.88 |
+| noise | 3 | 100 | 95 | 0 | 5 | 100% | 0.97 | 3.12 |
+| noise | 4 | 100 | 46 | 0 | 54 | 100% | 0.50 | 1.88 |
+| noise | 5 | 100 | 9 | 1 | 90 | 99% | 0.12 | 1.88 |
+| low_illumination | 1 | 100 | 100 | 0 | 0 | 100% | 1.00 | 2.83 |
+| low_illumination | 2 | 100 | 100 | 0 | 0 | 100% | 1.00 | 3.10 |
+| low_illumination | 3 | 100 | 24 | 0 | 76 | 100% | 0.27 | 1.35 |
+| low_illumination | 4 | 100 | 0 | 0 | 100 | 100% | 0.00 | 0.02 |
+| low_illumination | 5 | 100 | 0 | 0 | 100 | 100% | 0.00 | 0.01 |
+| motion_blur | 1 | 100 | 99 | 0 | 1 | 100% | 0.99 | 3.21 |
+| motion_blur | 2 | 100 | 98 | 0 | 2 | 100% | 0.98 | 3.34 |
+| motion_blur | 3 | 100 | 74 | 1 | 25 | 99% | 0.78 | 3.33 |
+| motion_blur | 4 | 100 | 61 | 4 | 35 | 96% | 0.68 | 3.03 |
+| motion_blur | 5 | 100 | 50 | 3 | 47 | 97% | 0.56 | 3.24 |
+| defocus_blur | 1 | 100 | 99 | 0 | 1 | 100% | 0.99 | 3.12 |
+| defocus_blur | 2 | 100 | 97 | 0 | 3 | 100% | 0.98 | 3.06 |
+| defocus_blur | 3 | 100 | 58 | 1 | 41 | 99% | 0.62 | 2.46 |
+| defocus_blur | 4 | 100 | 36 | 3 | 61 | 97% | 0.41 | 1.90 |
+| defocus_blur | 5 | 100 | 23 | 0 | 77 | 100% | 0.27 | 1.43 |
+| occlusion | 1 | 100 | 99 | 0 | 1 | 100% | 0.99 | 3.10 |
+| occlusion | 2 | 100 | 87 | 0 | 13 | 100% | 0.90 | 3.47 |
+| occlusion | 3 | 100 | 62 | 1 | 37 | 99% | 0.70 | 3.88 |
+| occlusion | 4 | 100 | 29 | 0 | 71 | 100% | 0.32 | 1.24 |
+| occlusion | 5 | 100 | 10 | 3 | 87 | 97% | 0.13 | 0.52 |
 
 ### Reading it
 
-- **`network` and `true` are nearly identical** (100% vs 99% success; SPL 0.801 vs 0.815
-  overall). The one diagnostic-only collision happened on `train_maze_14` with *perfect* wall
-  masks, not with the real network -- so the wall-perception network is not currently `new_main`'s
-  bottleneck. Whatever headroom is left (SPL well under 1.0 on some mazes) comes from the
-  exploration/planning side, not from wall detection.
-- **Path efficiency (SPL) depends on maze geometry far more than on wall source.** Compare
-  `train_maze_04` (SPL ~1.0, close to a straight shot) with `train_maze_12` / `test_maze_05` (SPL
-  0.49-0.53, much more winding) *within the same wall source* -- that spread is about the maze,
-  not the controller.
-- **The held-out test split (SPL 0.77) is close to the training split (0.793)**, with no
-  collisions or timeouts in either. No sign of overfitting in the navigation itself (separate from
-  the wall network's own train/val/test split in `controllers/new_main/splits.json`).
-- An earlier 2-maze smoke test (`eval/results/nav_2026-10-08_1459/`, `train_maze_04` only) is
-  superseded by this full batch; kept only as a quick sanity-check reference, not a result.
+- **Most failures are timeouts, not collisions** (951 timeouts, 31 collisions).
+- A high no-collision rate can mean a robot that barely moves: low_illumination 4-5 never collides and drives 1-2 cm.
+- **reduced_fov is the dangerous one:** the robot still usually arrives, but it collides the most.
+- **brightness_contrast** costs distance (longer paths) more than success.
 
-### Caveats
+## By maze size (clean vs. all corrupted runs pooled)
 
-- **Clean camera only.** No corruption sweep has been run for `new_main`. `docs/RESULTS_maze_nav_baseline.md`
-  Part 1b describes what corruption did to the *old* controller -- not expected to transfer, since
-  `new_main` replaced both the perception approach and the decision logic that produced those
-  failures.
-- **One sweep, not repeated trials.** These are single runs per (maze, start, wall source), not
-  averaged over multiple seeds -- though each maze is already exercised from 5 different starts,
-  so the result isn't from one lucky configuration.
+| grid | mazes | camera | runs | success | collided | timeout | no collision | progress | path (m) |
+|---|---|---|---|---|---|---|---|---|---|
+| 4x4 | 2 | clean | 10 | 10 | 0 | 0 | 100% | 1.00 | 1.96 |
+| 4x4 | 2 | corrupted | 350 | 255 | 2 | 93 | 99% | 0.75 | 1.69 |
+| 5x5 | 6 | clean | 30 | 30 | 0 | 0 | 100% | 1.00 | 2.67 |
+| 5x5 | 6 | corrupted | 1050 | 784 | 7 | 259 | 99% | 0.77 | 2.84 |
+| 6x6 | 8 | clean | 40 | 40 | 0 | 0 | 100% | 1.00 | 3.15 |
+| 6x6 | 8 | corrupted | 1400 | 975 | 16 | 409 | 99% | 0.72 | 3.31 |
+| 7x7 | 3 | clean | 15 | 15 | 0 | 0 | 100% | 1.00 | 2.43 |
+| 7x7 | 3 | corrupted | 525 | 396 | 2 | 127 | 100% | 0.77 | 2.21 |
+| 8x8 | 1 | clean | 5 | 5 | 0 | 0 | 100% | 1.00 | 2.46 |
+| 8x8 | 1 | corrupted | 175 | 108 | 4 | 63 | 98% | 0.65 | 2.90 |
 
-## History
+Cell sizes differ between mazes (0.30-0.60 m), so grid size alone is not physical size.
 
-[`docs/RESULTS_maze_nav_baseline.md`](RESULTS_maze_nav_baseline.md) has the full write-up of the
-retired `maze_nav` controller on the retired 16-maze set: a 0/22 clean-condition success rate, a
-four-mechanism failure-mode breakdown, a normalized-threshold variant (Baseline 2), and an early
-failure-prediction model. Useful background on the project's history and methodology -- not
-comparable numbers to the results above.
+## By split
+
+| mazes | camera | runs | success | collided | timeout | no collision | progress | path (m) |
+|---|---|---|---|---|---|---|---|---|
+| train (12) | clean | 60 | 60 | 0 | 0 | 100% | 1.00 | 2.74 |
+| train (12) | corrupted | 2100 | 1515 | 14 | 571 | 99% | 0.74 | 2.59 |
+| val (3) | clean | 15 | 15 | 0 | 0 | 100% | 1.00 | 1.81 |
+| val (3) | corrupted | 525 | 409 | 9 | 107 | 98% | 0.79 | 1.80 |
+| test (5) | clean | 25 | 25 | 0 | 0 | 100% | 1.00 | 3.33 |
+| test (5) | corrupted | 875 | 594 | 8 | 273 | 99% | 0.71 | 4.00 |
+
+The train / val / test split refers to the wall network's training mazes.

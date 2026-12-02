@@ -1,9 +1,10 @@
-
-
 numpy>=2.0
 opencv-python>=4.8
-matplotlib>=3.7
+pillow
+scipy
 pandas>=2.0
+matplotlib>=3.7
 
-torch==2.14.1        # GPU build: pip install ... --index-url https://download.pytorch.org/whl/cu130
+# GPU build: add  --extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1
 torchvision==0.29.1

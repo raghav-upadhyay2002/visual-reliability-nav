@@ -2,7 +2,7 @@
 
 Used for SPL (success * l / max(l, p), l = optimal path length, p = path
 taken) -- straight-line distance is wrong here since paths must route
-around walls. Mirrors tools/generate_maze_world.py's grid convention: walls
+around walls. Grid convention of the world files: walls
 are "wall_{c}_{r}_{kind}" nodes for closed internal boundaries. Every
 generated maze is a perfect maze (fully connected), so BFS always finds a
 path.

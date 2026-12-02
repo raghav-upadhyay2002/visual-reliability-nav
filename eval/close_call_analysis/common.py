@@ -26,7 +26,7 @@ OUT = os.environ.get('CC_OUT_DIR', HERE)
 CACHE = os.path.join(OUT, 'cache')           # per-run masks summary, written by bottom_edge_error.py
 
 CLOSE_CALL_M = 0.06      # decision: close call = robot centre closer than 6 cm to a wall
-COLLISION_M = 0.04       # collision = closer than 4 cm (COLLISION_CLEARANCE_M in controllers/maze_nav/config.py)
+COLLISION_M = 0.04       # collision = closer than 4 cm (COLLISION_CLEARANCE_M in controllers/new_main/rules.py)
 CAMERA_FOV = 1.4         # rad, horizontal field of view of the full 256 x 192 camera (world files)
 FULL_WIDTH = 256         # camera width in pixels (the saved masks are 4 times smaller: 64 x 48)
 MASK_SCALE = 4

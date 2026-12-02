@@ -2,7 +2,7 @@
 
 Mazes are grids of cells. Only the cells in `valid_cells` are corridor; walls sit on cell boundaries.
 Cell (col, row) has its centre at  x = -(col + 0.5) * cell,  y = -(n * cell) + cell * (row + 0.5)
-(the same rule as controllers/maze_nav/spawn.py).
+(the same rule as controllers/new_main/spawn.py).
 
 Words used here (all seen from the corridor, in plain x / y metres):
     inside corner  a convex wall corner: the tip of the wall on the INSIDE of a bend. Around that grid vertex
@@ -22,7 +22,7 @@ import re
 import sys
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(PROJECT, 'controllers', 'maze_nav'))
+sys.path.insert(0, os.path.join(PROJECT, 'controllers', 'new_main'))
 from wall_geometry import nearest_wall_distance_m      # noqa: E402  (the judge's own distance rule)
 
 WORLD_FOLDERS = ['testing_worlds', 'training_worlds']

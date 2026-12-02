@@ -1,9 +1,8 @@
 """Launch one Webots trial as a subprocess with an external wall-clock
 timeout and a guaranteed kill on any exit path.
 
-maze_nav has no timeout of its own, and a trial can hang forever (the
-wall-following loop-trap) -- this is the only thing that can end one.
-Invokes webots-bin.exe directly (not the launcher exes) so the PID held is
+A controller can hang forever, so this wall-clock limit is the last resort
+that ends a trial. Invokes webots-bin.exe directly (not the launcher exes) so the PID held is
 the actual simulation process.
 """
 

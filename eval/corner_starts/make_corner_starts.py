@@ -11,7 +11,7 @@ The ball is put 1-2 cells beyond the corner (around the bend), so one run = appr
 
 Each start becomes one entry in the E-puck's customData in the world file:
     corner01=x,y,heading,ball_x,ball_y        (metres and radians, world coordinates)
-controllers/maze_nav/spawn.py reads it when NAV_START=corner01. Running this script again replaces
+controllers/new_main/spawn.py reads it when NAV_START=corner01. Running this script again replaces
 the old corner entries, so it is safe to repeat. Only the customData line of each .wbt changes.
 
 Run:   python eval/corner_starts/make_corner_starts.py            (writes the 20 world files + corner_starts.csv)

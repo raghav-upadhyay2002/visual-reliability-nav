@@ -1,357 +1,100 @@
 # visual-reliability-nav
 
-Vision-only maze navigation in Webots. A small E-puck robot has to find a red
-ball in an unknown maze using only its camera. The goal is to measure not just
-*whether* the robot succeeds, but *when its visual input becomes unreliable*
-(low light, blur, occlusion, noise, contrast/brightness shift, reduced field
-of view).
+**Question:** can a robot that navigates only by camera tell when its picture is no longer good enough
+to drive safely, and act before it hits something? (Target venue: IEEE RA-L.)
 
-The current robot is `controllers/new_main/`: a wall-finding neural network
-turns each camera picture into a wall mask, the walls are drawn into a map
-while the robot tracks its own position from the wheel encoders and gyro, and
-it explores until it sees the ball and drives to it. The camera corruptions
-(`controllers/maze_nav/corruption.py`) are so far only wired into the older
-`maze_nav` controller, not into `new_main`.
+A small E-puck robot in the [Webots](https://cyberbotics.com) simulator has to find a red ball in an
+unknown maze. We damage its camera picture (blur, noise, darkness, covered lens, ...) and study when it
+fails and whether the failure can be predicted.
 
-## Current status
+## Where the project stands
 
-The latest full sweep of `new_main` (`eval/nav_eval.py`, 2026-10-08, clean camera, 100 runs = 20
-mazes x 5 starts) scored **100/100 (100%) success** -- zero collisions, zero timeouts, on every
-training, validation and test maze. See [`docs/RESULTS.md`](docs/RESULTS.md) for the full
-breakdown. That number is clean-camera only: the camera corruptions used in the older `maze_nav`
-analysis (`docs/RESULTS_maze_nav_baseline.md`) are not yet wired into `new_main`, so reliability
-under corruption for the current controller is still an open question, not a measured one.
-
-## Prerequisites
-
-- **Webots** (R2025a or newer) -- install from
-  <https://www.cyberbotics.com/>. It provides the `controller` Python module
-  that the controllers import; it is not a pip package, so `pip install` alone
-  will not get you a working simulation.
-- **Python 3.11+**
-- A CUDA GPU is optional. Training and the robot's wall network run on the CPU
-  too, only slower. Check with
-  `python -c "import torch; print(torch.cuda.is_available())"`.
+| Step | State | Details |
+| --- | --- | --- |
+| Robot drives with a clean camera | Done: 100/100 success, 0 collisions, 0 timeouts (20 mazes x 5 starts) | [docs/RESULTS.md](docs/RESULTS.md) |
+| Robot under 7 camera corruptions x 5 severities | Done: 3,600 runs, 31 collisions | [docs/RESULTS.md](docs/RESULTS.md) |
+| Predict danger from the robot's own camera and signals, compared with out-of-distribution (OOD) detectors | Offline rounds 1-5 done; setup frozen before the last test | [eval/README.md](eval/README.md) |
+| Closed loop: robot stops when the predictor warns | Pilot runs finished except 2 of 875; **analysis not done yet** | [Next steps](#next-steps) |
 
 ## Setup
 
-```bash
-pip install -r requirements.txt
+Tested on Windows 11 with Webots **R2025a** and Python **3.10**. The batch runner (`eval/webots_launch.py`)
+is Windows-only. A CUDA GPU is needed in practice for training the predictors; driving works on CPU, slower.
+
+1. Install [Webots R2025a](https://cyberbotics.com).
+2. `pip install -r requirements.txt` (for a GPU build of torch, see the comment in that file).
+3. In Webots, *Tools > Preferences > Python command*, choose the same Python you installed into.
+   Otherwise the controller stops with an import error.
+4. The first time a world loads, Webots downloads a few textures and protos, so be online.
+
+## Try it
+
+Watch the robot: open `training_worlds/train_maze_01.wbt` in Webots and press play. It turns once to look
+around, explores, and drives to the ball. One window shows the camera (walls tinted red), one its map.
+
+Run it headless from the project folder (a few minutes):
+
+```powershell
+python eval/nav_eval.py --mazes train_maze_04 --starts canonical swapped --walls network
 ```
 
-Webots runs controllers with the Python set in its preferences (Tools >
-Preferences). That must be the same Python that has `torch` and `opencv`
-installed, otherwise `new_main` crashes on start with an import error.
+The same with a damaged camera:
 
-Then open this folder as a Webots project and load any world under
-`training_worlds/` or `testing_worlds/`. Every world uses the `new_main`
-controller.
+```powershell
+python eval/nav_eval.py --mazes train_maze_04 --starts canonical --walls network --corruptions motion_blur --severities 5
+```
 
-## Project structure
+Each batch writes its tables to `eval/results/nav_<date_time>/summary.md`.
+
+## What is where
 
 ```text
-CODE
-controllers/new_main/       The current robot, one folder:
-    new_main.py             Entry point. Picks what to do: NAV_COLLECT -> collector, NAV_VIEW -> viewer,
-                            otherwise drive. Also holds the LOGGER switch (sensor_logger.py).
-    navigator.py            The control loop: odometry -> wall network -> map -> ball check -> explore /
-                            drive to ball. All its settings are at the top of the file.
-    wall_scan.py            Wall mask -> a fake lidar scan.
-    odometry.py             Where the robot is (wheel encoders + gyro).
-    grid_map.py             The map the robot builds.
-    planner.py              Path planning on that map (frontier exploration, path to the ball).
-    ball.py                 Finds the red ball in the camera picture.
-    run_judge.py            SCORING ONLY: ends the run (success / collided / timeout) and writes one
-                            result line. Uses the simulator's truth, never passed to the robot.
-    collector.py            Collects training pictures + wall masks (NAV_COLLECT).
-    viewer.py               Live wall view, drive with the arrow keys (NAV_VIEW).
-    sensor_logger.py        Optional sensor + picture recorder (LOGGER in new_main.py).
-    splits.json             Which mazes are train / val / test for the wall network.
-    logs/, runs/            Generated by runs (logs/ is not in git).
-network/                    The wall network (DeepLabV3 + MobileNetV3):
-    network.py              Network, helpers, and a first 2-maze test run -> wall_net.pt
-    train_full.py           Full training on 12 mazes, checked on 3 val mazes -> wall_net_full.pt
-    evaluate.py             Final score on the 5 test mazes
-    wall_net_full.pt        The trained network the robot uses
-protos/                     Patched E-puck.proto that every world loads (relative EXTERNPROTO).
-                            Upstream's translucent body-LED shell sat ~5 mm from the front camera
-                            and drew a thin "V" into every front frame; the shell mesh is removed.
-eval/nav_eval.py            Batch evaluation of new_main itself (not just the wall network): every
-                            maze x start, headless, scored with SPL/progress. See "Evaluating the
-                            full navigator" below. Shares maze_graph.py / route_geometry.py /
-                            webots_launch.py with the older maze_nav sweep below.
-
-OLDER CODE (kept for now)
-controllers/maze_nav/       The first baseline controller (colour-based wall/target detection, wall
-                            following) with camera corruption (corruption.py) and per-trial CSV logs.
-eval/                       The rest of eval/ (run_eval.py, sweep.py, report.py, predictor/, figures/)
-                            is the evaluation sweep for maze_nav: runs (world, corruption, severity,
-                            seed) headless, plus scoring, predictor and figures. Output goes to
-                            eval/results/ (not in git).
-
-WORLDS (Webots .wbt files)
-training_worlds/            15 training mazes (train_maze_*). 12 are used to train the wall network,
-                            3 (02, 08, 13) to choose its best epoch.
-testing_worlds/             5 held-out test mazes (test_maze_*). SEALED: never train or tune on them.
-
-DATA (large, not in git -- regenerate with the collector)
-data/                       Training/val pictures and masks, one folder per maze (470 pairs each).
-test_data/                  Pictures and masks of the test mazes. Used only by network/evaluate.py.
-manual_runs/                Logs and pictures of maze_nav runs driven by hand (not in git).
-temp_run_logs/              Per-run debug dump (images/CSV/lidar) written automatically by new_main;
-                            see temp_run_logs/README.md for the format. Safe to delete anytime, not
-                            in git -- it regenerates the next time you run a world.
-
-DOCS
-docs/                       RESULTS.md: current status and results for new_main (this is the file
-                            kept up to date -- see "Current status" above). RESULTS_maze_nav_baseline.md,
-                            problem.md, the 2026-09-25 diagnosis report, and sweep_v3.log describe the
-                            retired maze_nav controller on the retired 16-maze set and are kept for
-                            reference only.
+controllers/new_main/    The robot. Start reading at navigator.py (the control loop).
+network/                 The wall-finding network: training code and the trained model.
+training_worlds/         15 mazes: 12 to train the wall network, 3 to validate it.
+testing_worlds/          5 held-out test mazes. Never train or tune on these.
+protos/                  Robot, wall, floor and ball models used by the mazes.
+eval/                    Batch runner and all experiments. Read eval/README.md.
+docs/ROBOT.md            How the robot works, all settings, how to retrain the network.
+docs/RESULTS.md          Driving results.
+docs/old_controller/     Notes on the first controller, which this repo no longer contains.
 ```
 
-## Running the robot (new_main)
+## Data that is not in git
 
-Open any world in Webots and press play. The robot waits a moment, turns once to
-look around, then explores. Two windows show what it sees (camera with walls
-tinted red) and its map. A run ends in exactly one of these:
+| What | Size | Needed for | How to get it |
+| --- | --- | --- | --- |
+| `eval/results/` (recorded runs with pictures) | about 8 GB | Re-running any analysis in `eval/` | Ask for a copy |
+| `eval/*/cache/` (prepared datasets and scores) | about 15 GB | Saves hours of rebuilding | Optional: copy, or rebuild |
+| `data/`, `test_data/` (wall-network pictures) | not measured | Retraining the wall network | Collect again ([docs/ROBOT.md](docs/ROBOT.md)) |
+| Predictor weights: `round5/models/` seeds 1-4 and `round4/models/` | about 60 + 90 MB | The 5-seed fresh test and its held-out version | Ask for a copy, or retrain (`round5/train_main.py`, `round4/frozen_loco.py`) |
 
-| Outcome | Meaning |
-| --- | --- |
-| `success` | Robot centre within 10 cm of where the ball was at the start. |
-| `collided` | Robot centre closer than 4 cm to a wall surface. |
-| `timeout` | `NAV_MAX_TIME` of simulated time reached. |
-| `stopped` | The robot ended the run itself without the judge seeing a success. |
+In git: the wall network (`network/wall_net_full.pt`) and the seed-0 predictor weights that the closed-loop
+monitor loads. Without any extra data you can drive the robot, run new batches and read every report.
 
-The result line (outcome, time, path length, distance to the ball, closest wall)
-is printed and added to `controllers/new_main/runs/results.csv`. Settings are
-environment variables, all optional:
+## Next steps
 
-| Variable | Effect |
-| --- | --- |
-| `NAV_START` | Where robot and ball start: `canonical`, `swapped`, `start1`..`start3` (fixed starts stored in the world), or a number (random start, seeded). Not set = the positions saved in the world file. |
-| `NAV_MAX_TIME` | Time limit in simulated seconds. Default `240`. |
-| `NAV_RESULTS` | CSV file the result line is added to. Default `controllers/new_main/runs/results.csv`. |
-| `NAV_SHOW` | `0` = no live windows (faster batch runs). |
-| `NAV_BATCH` | `1` = quit Webots when the run is over. |
-| `NAV_WALLS` | `true` = DIAGNOSTIC ONLY: use the simulator's true wall mask instead of the network, to measure the controller with perfect wall perception. The result line records it, so these runs are never mixed up with real ones. |
-| `NAV_COLLECT` | `1` or `test`: collect training pictures instead of driving (below). |
-| `NAV_VIEW` | `1`: live wall view instead of driving (below). |
+1. **Finish the closed-loop pilot.** 873 of 875 runs are recorded in `eval/results/nav_closed_loop_2026-11-29/`.
+   Two ended at the wall-clock limit (`ood__occlusion`: test_maze_03 start3; `ours__noise`: test_maze_02 start2),
+   and `closed_loop_analysis.py` stops on their empty step logs. To retry them, remove their row from that
+   folder's `crashed.csv` and rerun that condition with the settings in `round5/closed_loop_run.py`; or teach the
+   analysis to skip crashed runs.
+2. **Write up round 5.** Its tables exist (`eval/predictor_vs_ood/round5/tables_fresh*.md`), but it has no
+   written report yet.
+3. **Decide on defocus_blur.** It is in neither the fresh test nor the closed loop: collecting enough events was
+   estimated at 31 wall-clock hours (`eval/corner_starts/TOPUP_PLAN.md`).
 
-Set them in PowerShell before starting Webots, e.g. `$env:NAV_MAX_TIME = "120"`.
-Environment variables stay set in that window until you remove them
-(`Remove-Item Env:NAV_COLLECT`), so use a fresh window for a normal run.
+## Rules we follow
 
-## The wall network: collect, train, check, score
+- **Test mazes stay held out.** Never train the wall network, tune the navigator or pick thresholds on `testing_worlds/`.
+- **Ground truth is for scoring and labels only.** Nothing from the simulator's truth is an input to the robot or
+  to a predictor.
+- **The predictor setup is frozen** ([FROZEN_SETUP.md](eval/predictor_vs_ood/FROZEN_SETUP.md)). If something turns out
+  wrong, report it; don't silently change it.
+- **Report success, collision and timeout separately, with counts.** "No collision" is not success: a robot that
+  never moves never collides. Show progress and distance next to it.
 
-Run all of this from the project folder, in PowerShell.
-
-**1. Collect pictures.** The robot does not drive: for every sample the collector
-paints all walls one random colour and the floor another, teleports the robot to
-a random spot facing a random direction, and saves the camera picture and its
-wall mask. 470 pairs per maze; collecting the same maze again gives the same
-pictures. Webots quits by itself after each maze.
-
-```powershell
-$webots = "C:\Program Files\Webots\msys64\mingw64\bin\webots-bin.exe"
-
-# training and validation mazes -> data/<maze>/
-$env:NAV_COLLECT = "1"
-foreach ($m in "01","02","04","05","06","08","09","10","11","12","13","14","16","18","20") {
-    Write-Host "collecting train_maze_$m"
-    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast", "--batch", "--minimize", "training_worlds\train_maze_$m.wbt"
-}
-
-# test mazes -> test_data/<maze>/ (only ever used for the final score)
-$env:NAV_COLLECT = "test"
-foreach ($m in "01","02","03","04","05") {
-    Write-Host "collecting test_maze_$m"
-    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast", "--batch", "--minimize", "testing_worlds\test_maze_$m.wbt"
-}
-Remove-Item Env:NAV_COLLECT
-```
-
-**2. Train.** The maze lists come from `controllers/new_main/splits.json`, so the
-test mazes are never touched. It saves `network/wall_net_full.pt` and
-`network/val_examples.png` every time the average val score improves.
-
-```powershell
-python network/train_full.py
-```
-
-(`python network/network.py` is the first, small test: it trains on 2 mazes and
-saves `network/wall_net.pt`. The robot does not use that file.)
-
-**3. Look at what the network sees.** Use a fresh PowerShell window, close every
-Webots window first, then click the 3D view and drive with the arrow keys. The
-"wall view" window shows four panels: camera | true walls | predicted walls |
-predicted walls painted red on the camera. The top line gives that picture's IoU
-and how long the network took. Try the hard spots: hug a wall, face a corner,
-drive up to the ball.
-
-```powershell
-$env:NAV_VIEW = "1"
-& "C:\Program Files\Webots\msys64\mingw64\bin\webots-bin.exe" "$PWD\testing_worlds\test_maze_01.wbt"
-```
-
-**4. Score.** The honest number: wall IoU of every test maze and their average,
-on pictures the network never saw. Saves `network/test_examples_full.png`.
-
-```powershell
-python network/evaluate.py
-```
-
-## Evaluating the full navigator (nav_eval.py)
-
-`network/evaluate.py` above only scores the wall network's picture-by-picture IoU. `eval/nav_eval.py`
-scores the whole robot: for each wall source (`network` = the real method, `true` = DIAGNOSTIC with
-perfect wall masks from the simulator) and each maze/start combination, it launches Webots headless,
-lets `new_main` drive, and has `run_judge.py` score the run. It needs `scipy`
-(`pip install scipy`) for the shortest-route calculation in `eval/route_geometry.py`.
-
-```powershell
-# quick check (a handful of runs, a few minutes):
-python eval/nav_eval.py --mazes train_maze_04 --starts canonical swapped
-
-# the full batch -- about 200 runs (20 mazes x 5 starts x 2 wall sources):
-python eval/nav_eval.py
-
-# only one split / one wall source:
-python eval/nav_eval.py --split test --walls network
-
-# continue a batch that stopped partway:
-python eval/nav_eval.py --resume eval/results/nav_<date_time>
-
-# just redo the summary tables from an existing batch's runs.csv:
-python eval/nav_eval.py --summary-only eval/results/nav_<date_time>
-```
-
-Each batch writes into `eval/results/nav_<date_time>/` (not in git): `runs.csv` (one row per run,
-written by `run_judge.py`), `runs_scored.csv` (the same plus shortest route, SPL, and progress),
-`crashed.csv` (runs where Webots ended without a result), `summary.csv` / `summary.md` (counts and
-averages per wall source/split and per maze), and `logs/` (Webots' console output per run). A run's
-time on a CPU-only machine is roughly 30-100s; a GPU should be faster. `docs/RESULTS.md` is kept
-up to date from the latest batch's `summary.md`.
-
-## The older maze_nav baseline and its evaluation sweep
-
-Everything below belongs to the older `controllers/maze_nav/` controller. All
-worlds now name `new_main` as their controller, and the sweep launches worlds as
-they are, so to run `maze_nav` again a world's `controller` line has to be
-changed back to `"maze_nav"` first.
-
-### Running one maze_nav trial manually
-
-Open a world file in Webots and press play. A few environment variables
-control the run, all optional:
-
-| Variable | Effect |
-| --- | --- |
-| `MAZE_NAV_CORRUPTION` | One of `clean`, `low_illumination`, `motion_blur`, `defocus_blur`, `occlusion`, `noise`, `brightness_contrast`, `reduced_fov`. Default `clean`. |
-| `MAZE_NAV_CORRUPTION_SEVERITY` | `1`-`5`. Default `1`. |
-| `MAZE_NAV_SPAWN_SEED` | Randomizes the robot's start position and the target's position (for worlds that support it). Omit to use the world's baked-in positions. |
-| `MAZE_NAV_AUTO_QUIT` | Set to `1` to make Webots quit automatically when the trial ends (used by the automated sweep; leave unset for interactive runs). |
-| `MAZE_NAV_LOG_DIR` / `MAZE_NAV_LOG_NAME` | Where the per-trial CSV log is written. Defaults to `manual_runs/` with a timestamped filename. |
-
-### Running the automated evaluation sweep
-
-```bash
-# Preview how many trials would run, without launching anything:
-python eval/run_eval.py --dry-run --timeout 180
-
-# A quick smoke test (2 seeds, clean condition only, capped at 6 trials):
-python eval/run_eval.py --world-set train --corruptions clean --num-seeds 2 \
-    --timeout 180 --max-trials 6 --run-name smoke_test
-
-# A full sweep across every training world, corruption type, and severity:
-python eval/run_eval.py --world-set train --timeout 300 --run-name full_run
-```
-
-Results land under `eval/results/<run-name>/`: a `summary.jsonl` (one row
-per trial), the per-trial CSV logs, and Webots' stdout logs. The sweep is
-resumable -- rerunning the same command skips trials already recorded, so a
-crashed or interrupted run can just be restarted.
-
-Run `python eval/run_eval.py --help` for the full list of options
-(picking specific worlds/corruptions/severities/seeds, shuffling order,
-etc).
-
-### Outcome definitions
-
-Each trial ends in exactly one outcome. They are reported separately, with
-counts, and never merged:
-
-| Outcome | Meaning |
-| --- | --- |
-| `success` (target reached) | Reached the target with no collision, within the sim-time cap. A collision on the same step as reaching the target is a `collided`. |
-| `collided` | A collision ended the trial. |
-| `timeout` | The sim-time cap was reached: no collision, target not reached. |
-| `incomplete` | The eval driver's wall-clock kill fired *before* the sim cap. The trial never finished, so it says nothing about the controller and is **not** a timeout. (`no_data` and `crashed_or_unknown` are the other "never finished" cases.) |
-
-The **no-collision rate** (`success` + `timeout`, over all trials) is its own
-measure and is never called success: a robot that never moves has a perfect
-one. It is always read next to distance and progress, recorded per trial in
-`summary.jsonl` (and re-derivable from any trial CSV):
-
-- `path_length_m`, `mean_speed_m_s` -- distance traveled.
-- `route_progress` / `route_best_progress` -- share of the shortest maze route
-  to the target covered at the end / at the closest point ever reached
-  (`route_length_m`, `route_remaining_final_m`, `route_remaining_min_m` are the
-  underlying distances). Routed through the real walls via `eval/maze_graph.py`.
-- `progress_euclid` / `best_progress_euclid` -- the same, in straight-line
-  distance (`initial_dist_to_target`, `min_dist_to_target`).
-- `max_displacement_from_start_m` / `net_displacement_m` -- how far the robot
-  ever got from its spawn / ended up. This is what exposes a "safe" robot that
-  spins or jitters in place: it can log meters of path and never leave a 5 cm
-  patch. A trial is called *stalled* if this stays under 1 m (`--stall-m`).
-
-### Viewing results
-
-```bash
-# one table per run -- outcomes with counts, then distance and progress
-python eval/report.py --run baseline1_full_corruption_sweep
-python eval/report.py --run baseline1_full_corruption_sweep baseline2_full_corruption_sweep \
-    --by overall corruption_severity maze --out eval/results/report.md --trials-csv eval/results/trials.csv
-```
-
-`eval/report.py` scores each run on its own (runs are never pooled) and
-re-classifies every trial from its own CSV, so sweeps recorded before these
-rules get the same treatment. Pass `--wall-clock-is-timeout` for a run made
-without `--sim-timeout`, where the wall-clock kill was the time limit.
-
-`eval/results_visualization.ipynb` still charts outcomes, but it pools every
-`eval/results/*/summary.jsonl` -- including different baselines and
-ablations -- into one table, so use `report.py` for any per-run number.
-`docs/RESULTS_maze_nav_baseline.md` is a hand-curated snapshot plus a written narrative of this
-controller's results (see "Current status" above for the current controller instead).
-
-## Removed on 2026-10-03
-
-Taken out of the folder but still in git history: `hard_case_worlds/` (held-out
-hard-case mazes, sealed), `learn_worlds/`, `perception_worlds/`, `worlds/`
-(the 124-world sets), `controllers/collect_labels/`, `tools/` (the maze
-generators, including `generate_maze_world.py`) and `maze_registry.csv`.
-Restore any of them with:
-
-```bash
-git checkout archive-before-cleanup-2026-10-03 -- <name>
-```
-
-(the tag points at commit 764598d). The old new_main run logs and `eval/results/`
-were deleted for good; they were not in git.
-
-## Cleaned up on 2026-10-21
-
-Deleted for good (none of this is needed to run anything -- all regenerate automatically): the
-`temp_run_logs/` run dumps (not in git), `.ruff_cache/` and `__pycache__/` linter/bytecode caches
-(not in git), and `docs/new_main_verification/` (three index files for 9f/9g/9h verification runs
-whose log folders were already gone, kept in git history if ever needed:
-`git log -- docs/new_main_verification`). `notes.txt` (personal scratch notes, not in git) was
-folded into this README (mainly the `nav_eval.py` section above) and removed. `docs/RESULTS.md`
-was split: the old file -- the maze_nav baseline analysis -- moved to
-`docs/RESULTS_maze_nav_baseline.md`, and a new `docs/RESULTS.md` now tracks the current controller.
-
-## Webots citation
+## Citation for Webots
 
 ```bibtex
 @MISC{Webots,
