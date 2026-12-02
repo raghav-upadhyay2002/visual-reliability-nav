@@ -319,7 +319,7 @@ def summarize(out):
               'decision). time_to_ball_s: mean over successful runs. closest_wall_cm: closest the robot centre came '
               'to a wall in any run (collision below 4 cm). Per-maze rows of the corrupted runs are in summary.csv.']
     (out / 'summary.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    print('\n'.join(lines[:7 + len([r for r in table if r['split'] == 'all'])]))
+    print('\n'.join(lines[:8 + len([r for r in table if r['split'] == 'all'])]))
     print(f'\nFull tables: {out / "summary.md"}')
 
 
