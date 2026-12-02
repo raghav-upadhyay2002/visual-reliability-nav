@@ -1,4 +1,4 @@
-# Python and editor caches
+# Python and editor files
 __pycache__/
 *.pyc
 .ruff_cache/
@@ -8,25 +8,17 @@ __pycache__/
 *.log
 cache/
 eval/results/
-controllers/new_main/logs/
-controllers/new_main/runs/
-eval/predictor_vs_ood/round5/closed_loop_tables_smoke.md
+eval/predictor/results/*_smoke*
+controllers/maze_robot/runs/
 
-# Training pictures and masks (controllers/new_main/collector.py)
+# Training pictures and masks of the wall network, and its example pictures
 data/
 test_data/
+network/*_examples*.png
 
-# Wall network: only wall_net_full.pt (the one the robot uses) is in git
-network/wall_net.pt
-network/test_examples.png
+# Predictor weights: only seed 0 of the main setting is in git (the robot's monitor loads it)
+eval/predictor/weights/*
+!eval/predictor/weights/main__*_s0__*.pt
 
-# Failure-predictor weights: only seed 0 of the main setting is in git (the closed-loop monitor loads it)
-eval/predictor_vs_ood/round*/models/*
-!eval/predictor_vs_ood/round5/models/*_s0__*.pt
-
-# Local only, not part of the project: the retired first controller and personal notes
-controllers/maze_nav/
-old_worlds/
-manual_runs/
-temp_run_logs/
-notes.txt
+# Local files the project no longer uses
+_local_archive/

@@ -1,4 +1,4 @@
-"""Batch evaluation of the navigator (controllers/new_main): one command runs every maze x start
+"""Batch evaluation of the robot (controllers/maze_robot): one command runs every maze x start
 (x camera corruption), headless, and writes the results tables.
 
 Run from the project folder:
@@ -11,10 +11,10 @@ Run from the project folder:
 
 What one batch does:
     for each wall source (network = the real method, true = DIAGNOSTIC with perfect wall masks)
-      for each camera condition (clean, or a corruption at a severity, see camera_corruption.py)
-        for each maze of the chosen splits (controllers/new_main/splits.json)
+      for each camera condition (clean, or a corruption at a severity, see corruption.py)
+        for each maze of the chosen splits (controllers/maze_robot/splits.json)
           for each start (canonical, swapped, start1, start2, start3; or the corner starts, --starts corner)
-            start Webots headless; new_main drives; run_judge.py scores the run and adds a row to runs.csv;
+            start Webots headless; the robot drives; run_judge.py scores the run and adds a row to runs.csv;
             run_logger.py records every step into steps/<run name>/ (switch off with --no-step-logs)
 
 Then it scores every run (simulator truth, scoring only):
@@ -29,8 +29,8 @@ and writes, into the batch folder (eval/results/nav_<date_time>/, not committed 
     logs/             the Webots console output of every run
     steps/            the per-step records of every run (data for the failure predictor)
 
-Shortest routes come from eval/route_geometry.py (the real wall shapes, robot centre kept 4 cm from
-walls). It needs scipy:  pip install scipy
+Shortest routes come from routes.py (the real wall shapes, robot centre kept 4 cm from walls).
+Windows only: Webots is started and, if it hangs, killed through its process id.
 """
 
 import argparse
@@ -38,6 +38,7 @@ import csv
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -47,25 +48,24 @@ from pathlib import Path
 EVAL = Path(__file__).resolve().parent
 PROJECT = EVAL.parent
 sys.path.insert(0, str(EVAL))
-from maze_graph import compute_spl                   # noqa: E402
-from route_geometry import route_remaining_m         # noqa: E402
-from webots_launch import launch_trial, WEBOTS_BIN_DEFAULT   # noqa: E402
+from routes import route_remaining_m, spl as spl_of  # noqa: E402
+
+WEBOTS_BIN_DEFAULT = r"C:\Program Files\Webots\msys64\mingw64\bin\webots-bin.exe"
 
 STARTS = ['canonical', 'swapped', 'start1', 'start2', 'start3']
 CORRUPTIONS = ['low_illumination', 'motion_blur', 'defocus_blur', 'occlusion', 'noise', 'brightness_contrast',
-               'reduced_fov']    # same list as controllers/new_main/camera_corruption.py
-SPLITS = json.loads((PROJECT / 'controllers' / 'new_main' / 'splits.json').read_text())
+               'reduced_fov']    # same list as controllers/maze_robot/corruption.py
+SPLITS = json.loads((PROJECT / 'controllers' / 'maze_robot' / 'splits.json').read_text())
 OUTCOMES = ['success', 'collided', 'timeout', 'stopped', 'crashed']
 
 
 def world_file(maze):
-    folder = 'testing_worlds' if maze.startswith('test_') else 'training_worlds'
-    return PROJECT / folder / f'{maze}.wbt'
+    return PROJECT / 'worlds' / f'{maze}.wbt'
 
 
 def corner_starts_of(maze, count=None):
     """Names of the corner starts (corner01, corner02, ...) stored in the maze's world file
-    (made by eval/corner_starts/make_corner_starts.py). With count: that many, evenly spread over the list."""
+    (made by eval/corner_starts.py). With count: that many, evenly spread over the list."""
     text = world_file(maze).read_text(encoding='utf-8')
     names = re.findall(r'[;"](corner\d+)=', text)
     if count and count < len(names):
@@ -118,6 +118,48 @@ def run_name(maze, start, walls, corruption, severity):
 
 
 # ---------- running ----------
+def launch_webots(world, env, limit_s, log_path, webots_bin):
+    """One headless Webots run. It is killed (with its child processes) after limit_s of real time, or if this script
+    is interrupted. Returns (exit code or None if killed, real seconds)."""
+    # --stdout --stderr: forward the controller's messages and errors. Webots only delivers them through a pipe (written
+    # straight to a file, nothing arrives), so a thread copies the pipe into the log.
+    command = [webots_bin, "--mode=fast", "--batch", "--minimize", "--no-rendering", "--stdout", "--stderr",
+               str(Path(world).resolve())]
+    env = dict(env, PYTHONUNBUFFERED='1')           # so the messages of a killed run are not lost
+    start = time.monotonic()
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    # its own process group: only this function decides when it gets killed
+    process = subprocess.Popen(command, env=env, cwd=str(PROJECT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    copier = threading.Thread(target=_copy_to_file, args=(process.stdout, log_path), daemon=True)
+    copier.start()
+    try:
+        return process.wait(timeout=limit_s), time.monotonic() - start
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)
+        return None, time.monotonic() - start
+    except BaseException:                           # Ctrl+C or any other failure: never leave Webots running
+        _kill_tree(process)
+        raise
+    finally:
+        copier.join(timeout=15)                     # (a left-over child process must not hang the batch)
+
+
+def _copy_to_file(pipe, path):
+    with open(path, "wb") as log:
+        for chunk in iter(lambda: pipe.read1(65536), b""):
+            log.write(chunk)
+            log.flush()
+
+
+def _kill_tree(process):
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def run_batch(out, mazes, walls_list, conditions, starts, max_time, wall_clock_limit, webots_bin, step_logs, jobs,
               corner_count=None):
     runs_csv = out / 'runs.csv'
@@ -137,14 +179,13 @@ def run_batch(out, mazes, walls_list, conditions, starts, max_time, wall_clock_l
         one_csv = out / 'one_run' / f'{name}.csv'      # each Webots writes its own result file
         one_csv.unlink(missing_ok=True)
         env = os.environ.copy()
-        for key in ('NAV_COLLECT', 'NAV_VIEW', 'NAV_LOG_DIR'):   # the first two would switch new_main to another mode
+        for key in ('NAV_COLLECT', 'NAV_VIEW', 'NAV_LOG_DIR'):   # the first two would switch the controller to another mode
             env.pop(key, None)
         env.update(NAV_START=start, NAV_WALLS=walls, NAV_CORRUPTION=corruption, NAV_SEVERITY=severity,
                    NAV_SHOW='0', NAV_BATCH='1', NAV_MAX_TIME=str(max_time), NAV_RESULTS=str(one_csv))
         if step_logs:
             env['NAV_LOG_DIR'] = str(out / 'steps' / name)
-        result = launch_trial(world_path=world_file(maze), env=env, timeout_s=wall_clock_limit,
-                              stdout_log_path=out / 'logs' / f'{name}.log', webots_bin=webots_bin, repo_root=PROJECT)
+        exit_code, took = launch_webots(world_file(maze), env, wall_clock_limit, out / 'logs' / f'{name}.log', webots_bin)
         rows = read_csv(one_csv)
         with lock:
             finished[0] += 1
@@ -153,9 +194,9 @@ def run_batch(out, mazes, walls_list, conditions, starts, max_time, wall_clock_l
             if rows:
                 write_csv(runs_csv, read_csv(runs_csv) + rows)
                 print(f'{label} -> {rows[0]["outcome"]} after {float(rows[0]["sim_time_s"]):.0f} s '
-                      f'(took {result["wall_clock_s"]:.0f} s, about {hours_left:.1f} h left)', flush=True)
+                      f'(took {took:.0f} s, about {hours_left:.1f} h left)', flush=True)
             else:                                       # Webots ended without a result line
-                why = 'wall-clock limit' if result['timed_out'] else f'exit code {result["return_code"]}'
+                why = 'wall-clock limit' if exit_code is None else f'exit code {exit_code}'
                 write_csv(crashed_csv, read_csv(crashed_csv) + [dict(world=maze, start=start, walls=walls,
                           corruption=corruption, severity=severity, outcome='crashed', note=why)])
                 print(f'{label} -> CRASHED ({why}), see logs/{name}.log', flush=True)
@@ -174,7 +215,7 @@ def score_runs(out):
         route_at_start, route_at_end = route_remaining_m(
             world_file(maze), ball, [float(row['start_x']), float(row['final_x'])],
             [float(row['start_y']), float(row['final_y'])])
-        spl = compute_spl(row['outcome'], float(row['path_length_m']), route_at_start)
+        spl = spl_of(row['outcome'], float(row['path_length_m']), route_at_start)
         if row['start'].startswith('corner'):
             spl = ''                                   # corner starts are not on the route the SPL is defined for
         if row['outcome'] == 'success' or route_at_start <= 0:
