@@ -15,23 +15,20 @@ import os
 import numpy as np
 import torch
 
-import network
-from network import HERE, PROJECT, WallNet, load_maze, predict, save_examples, wall_iou
+from wallnet import HERE, PROJECT, load_maze, load_trained, predict, save_examples, wall_iou
 
-MODEL = os.path.join(HERE, 'wall_net_full.pt')
-network.DATA = os.path.join(PROJECT, 'test_data')     # load_maze reads from test_data/ instead of data/
+TEST_DATA = os.path.join(PROJECT, 'test_data')
 
 
 def main():
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     print('device:', device)
-    net = WallNet(pretrained=False).to(device)          # the weights come from our own file, no download
-    net.load_state_dict(torch.load(MODEL, map_location=device))
+    net = load_trained(device)
 
-    mazes = sorted(os.listdir(network.DATA))
+    mazes = sorted(os.listdir(TEST_DATA))
     all_pictures, all_walls, scores = [], [], []
     for maze in mazes:
-        pictures, walls = load_maze(maze)
+        pictures, walls = load_maze(maze, TEST_DATA)
         score = wall_iou(predict(net, pictures, device), walls)
         print(f'{maze}: wall IoU {score:.3f}')
         scores.append(score)

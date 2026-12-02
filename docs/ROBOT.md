@@ -1,6 +1,6 @@
 # The robot
 
-All code is in `controllers/new_main/`. Every maze world starts it.
+All code is in `controllers/maze_robot/`. Every maze world starts it.
 
 ## How it drives
 
@@ -17,18 +17,17 @@ The robot uses only its camera, wheel encoders and gyro. It is not told which co
 
 | File | What it does |
 | --- | --- |
-| `new_main.py` | Entry point: picks drive, collect, view or monitor mode. |
+| `maze_robot.py` | Entry point: picks drive, collect, view or monitor mode. |
 | `navigator.py` | The control loop. Its settings are at the top of the file. |
 | `wall_scan.py` | Wall mask -> distances, like a lidar scan. |
 | `odometry.py` | Where the robot is. |
 | `grid_map.py`, `planner.py` | The map, and path planning on it. |
 | `ball.py` | Finds the red ball in the picture. |
-| `camera_corruption.py`, `corruption.py` | Damage the picture on purpose. |
+| `corruption.py` | Damages the picture on purpose. |
 | `monitor.py` | Optional layer: a predictor watches and stops the robot for 1 s when it warns. |
-| `run_judge.py`, `rules.py` | **Scoring only:** decides success / collision / timeout from the simulator's truth. |
-| `spawn.py`, `wall_geometry.py`, `world_meta.py` | Helpers of the judge: start positions, true wall distance, world settings. |
+| `run_judge.py` | **Scoring only:** decides success / collision / timeout from the simulator's truth. |
+| `scene.py` | **Simulator truth:** world settings, true walls, start positions. |
 | `run_logger.py` | Records every step of a run; this is the data the predictors learn from. |
-| `sensor_logger.py` | Optional raw sensor recorder (`LOGGER` in `new_main.py`). |
 | `collector.py`, `viewer.py` | Collect training pictures; watch the network live. |
 | `splits.json` | Which mazes are train / val / test. |
 
@@ -56,7 +55,7 @@ you remove them (`Remove-Item Env:NAV_MAX_TIME`).
 | `NAV_CORRUPTION`, `NAV_SEVERITY` | `low_illumination`, `motion_blur`, `defocus_blur`, `occlusion`, `noise`, `brightness_contrast`, `reduced_fov`; severity 1-5. |
 | `NAV_WALLS=true` | Diagnostic only: perfect wall masks from the simulator instead of the network. |
 | `NAV_LOG_DIR` | Record every step into this folder. |
-| `NAV_RESULTS` | CSV file for the result line (default `controllers/new_main/runs/results.csv`). |
+| `NAV_RESULTS` | CSV file for the result line (default `controllers/maze_robot/runs/results.csv`). |
 | `NAV_SHOW=0`, `NAV_BATCH=1` | No live windows; quit Webots when the run ends. |
 | `NAV_MONITOR` | `ours`, `ours_pic`, `ood`, `random`, `slow` (see the top of `monitor.py`). The learned ones work on the 5 test mazes only. |
 | `NAV_COLLECT`, `NAV_VIEW` | Collect pictures or watch the network instead of driving (below). |
@@ -77,8 +76,9 @@ needs about 450 MB of RAM.
 
 ## The wall network
 
-DeepLabV3 with a MobileNetV3 backbone, "wall or not wall" per pixel. The robot loads `network/wall_net_full.pt`.
-To retrain it, run from the project folder in PowerShell:
+DeepLabV3 with a MobileNetV3 backbone, "wall or not wall" per pixel (`network/wallnet.py`). The robot loads
+`network/wall_net_full.pt`. What it sees on the test mazes (camera | truth | network):
+[example](images/wall_network_examples.png). To retrain it, run from the project folder in PowerShell:
 
 **1. Collect pictures.** The robot is teleported around with random wall and floor colours; 470 picture / mask pairs
 per maze, repeatable. Webots quits after each maze.
@@ -87,18 +87,17 @@ per maze, repeatable. Webots quits after each maze.
 $webots = "C:\Program Files\Webots\msys64\mingw64\bin\webots-bin.exe"
 $env:NAV_COLLECT = "1"       # training and validation mazes -> data/
 foreach ($m in "01","02","04","05","06","08","09","10","11","12","13","14","16","18","20") {
-    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast","--batch","--minimize","training_worlds\train_maze_$m.wbt"
+    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast","--batch","--minimize","worlds\train_maze_$m.wbt"
 }
 $env:NAV_COLLECT = "test"    # test mazes -> test_data/, only for the final score
 foreach ($m in "01","02","03","04","05") {
-    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast","--batch","--minimize","testing_worlds\test_maze_$m.wbt"
+    Start-Process -Wait -FilePath $webots -ArgumentList "--mode=fast","--batch","--minimize","worlds\test_maze_$m.wbt"
 }
 Remove-Item Env:NAV_COLLECT
 ```
 
-**2. Train:** `python network/train_full.py` (uses `splits.json`; saves `wall_net_full.pt` whenever the validation
-score improves, so it overwrites the model in git). `network/network.py` holds the network itself; run directly, it is
-only a small 2-maze trial.
+**2. Train:** `python network/train.py` (maze split in `controllers/maze_robot/splits.json`; it overwrites
+`wall_net_full.pt` whenever the validation score improves).
 
 **3. Score on the test mazes:** `python network/evaluate.py` (wall IoU per maze).
 

@@ -3,7 +3,6 @@ opencv-python>=4.8
 pillow
 scipy
 pandas>=2.0
-matplotlib>=3.7
 
 # GPU build: add  --extra-index-url https://download.pytorch.org/whl/cu130
 torch==2.14.1
