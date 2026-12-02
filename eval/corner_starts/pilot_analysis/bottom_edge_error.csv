@@ -1,0 +1,8 @@
+corruption,severity,split_group,columns,median_row_error,share_ge1_row_too_high,share_ge1_row_too_low,share_ge5_rows_too_low,median_dist_err_cm_under20,columns_under20,median_dist_err_cm_under50,columns_under50
+motion_blur,5,train,160866,1.0000,0.6791,0.1594,0.1179,2.5008,24067,11.0643,107662
+motion_blur,5,train+val,160866,1.0000,0.6791,0.1594,0.1179,2.5008,24067,11.0643,107662
+motion_blur,5,test,426960,0.0000,0.4941,0.4125,0.2841,1.3457,128062,0.7033,314363
+noise,5,test,147487,-25.0000,0.0222,0.8199,0.6566,-7.6502,47007,-12.2883,113177
+reduced_fov,5,train,29548,0.0000,0.0998,0.1474,0.0057,0.0000,4457,0.0000,17070
+reduced_fov,5,train+val,29548,0.0000,0.0998,0.1474,0.0057,0.0000,4457,0.0000,17070
+reduced_fov,5,test,61239,0.0000,0.1185,0.1572,0.0023,0.0000,8663,0.0000,31720

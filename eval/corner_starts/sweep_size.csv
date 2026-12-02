@@ -1,0 +1,9 @@
+group,corruption,events_have,events_needed,rate_per_run,runs_needed,runs_available,reachable,sim_hours,note
+test,reduced_fov,24,6,0.271,28,402,yes,0.3,
+test,occlusion,9,21,0.14,188,402,yes,3.1,
+test,motion_blur,4,26,0.059,553,402,no (x1.4 more starts),7.6,
+test,defocus_blur,1,29,0.035,1036,402,no (x2.6 more starts),34.5,"rate 0 in this group, all-mazes rate used"
+train+val,reduced_fov,37,23,0.189,153,1366,yes,1.4,
+train+val,occlusion,12,48,0.06,1000,1366,yes,16.7,
+train+val,motion_blur,17,43,0.091,588,1366,yes,8.0,
+train+val,defocus_blur,9,51,0.047,1367,1366,no (x1.0 more starts),45.6,

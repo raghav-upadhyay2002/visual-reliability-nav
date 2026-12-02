@@ -1,0 +1,8 @@
+held_out,test_runs,test_close_call_events,test_runs_with_close_call,test_collision_events,target,short_by
+low_illumination,0,0,0,0,30,30
+motion_blur,35,1,1,0,30,29
+defocus_blur,0,0,0,0,30,30
+occlusion,0,0,0,0,30,30
+noise,10,0,0,0,30,30
+brightness_contrast,0,0,0,0,30,30
+reduced_fov,35,6,5,2,30,24

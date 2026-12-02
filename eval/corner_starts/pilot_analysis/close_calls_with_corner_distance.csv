@@ -1,0 +1,12 @@
+run,world,start,split,corruption,severity,event_start_s,event_end_s,time_of_min_s,min_clearance_m,collided,state_at_min,left_cmd_at_min,right_cmd_at_min,x_at_min,y_at_min,blocked_in_2s_before,backing_up_in_2s_before,group,dist_to_inside_corner_m
+test_maze_02_corner75_network_motion_blur_5,test_maze_02,corner75,test,motion_blur,5,11.0720,12.0960,11.5200,0.0427,False,explore,6.1120,5.8880,-0.5445,-3.0298,True,False,test,0.0630
+test_maze_01_corner24_network_reduced_fov_5,test_maze_01,corner24,test,reduced_fov,5,35.5200,36.0960,36.0960,0.0377,True,explore,3.5820,4.4180,-1.1627,-1.6567,True,False,test,0.0631
+test_maze_01_corner36_network_reduced_fov_5,test_maze_01,corner36,test,reduced_fov,5,29.5680,30.6560,29.9520,0.0444,False,to ball (path),3.1530,4.8470,-1.1539,-1.6163,False,False,test,0.0636
+test_maze_03_corner01_network_reduced_fov_5,test_maze_03,corner01,test,reduced_fov,5,8.9600,9.6640,9.3440,0.0410,False,explore,6.0000,6.0000,-0.2590,-1.0817,False,False,test,0.0964
+test_maze_05_corner20_network_reduced_fov_5,test_maze_05,corner20,test,reduced_fov,5,10.3680,11.2000,11.2000,0.0387,True,explore,4.8530,3.1470,-0.8918,-1.4613,True,False,test,0.1149
+test_maze_05_corner25_network_reduced_fov_5,test_maze_05,corner25,test,reduced_fov,5,12.1600,14.1440,12.2240,0.0585,False,explore,2.0000,-2.0000,-0.8165,-2.7968,True,False,test,1.3097
+test_maze_05_corner25_network_reduced_fov_5,test_maze_05,corner25,test,reduced_fov,5,21.6960,22.5920,21.7600,0.0588,False,explore,2.0000,-2.0000,-0.8162,-1.9987,True,False,test,0.5315
+train_maze_11_corner45_network_reduced_fov_5,train_maze_11,corner45,train,reduced_fov,5,14.5920,16.4480,15.6160,0.0497,False,to ball (straight),2.0090,1.9910,-0.7685,-1.4242,False,False,train,0.0726
+train_maze_11_corner38_network_reduced_fov_5,train_maze_11,corner38,train,reduced_fov,5,41.9840,42.2400,42.2400,0.0379,True,to ball (path),4.3030,4.6970,-0.2924,-1.0307,False,False,train,0.0607
+train_maze_20_corner18_network_reduced_fov_5,train_maze_20,corner18,train,reduced_fov,5,24.9600,25.2160,25.2160,0.0341,True,explore,6.2690,5.7310,-0.6575,-0.6260,False,False,train,0.8881
+train_maze_20_corner12_network_reduced_fov_5,train_maze_20,corner12,train,reduced_fov,5,11.9680,13.6960,12.5440,0.0474,False,explore,5.9930,6.0070,-0.8857,-0.6475,True,False,train,0.9357

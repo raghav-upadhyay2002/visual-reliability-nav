@@ -1,0 +1,8 @@
+corruption,current_events_per_run,runs_needed_current_starts,hotspot_passes,hotspot_events,events_per_hotspot_pass,runs_needed_corner_starts
+low_illumination,0.0000,inf,22,0,0.0000,inf
+motion_blur,0.0950,315.7895,120,14,0.1167,257.1429
+defocus_blur,0.0350,857.1429,85,6,0.0706,425.0000
+occlusion,0.0800,375.0000,56,8,0.1429,210.0000
+noise,0.0200,1500.0000,121,2,0.0165,1815.0000
+brightness_contrast,0.0050,6000.0000,255,1,0.0039,7650.0000
+reduced_fov,0.2200,136.3636,210,39,0.1857,161.5385

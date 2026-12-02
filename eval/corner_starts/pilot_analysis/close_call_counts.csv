@@ -1,0 +1,6 @@
+corruption,severity,split,runs,collisions,close_call_events,runs_with_close_call,close_call_events_per_100_runs
+motion_blur,5,test,35,0,1,1,2.9
+motion_blur,5,train,14,0,0,0,0.0
+noise,5,test,10,0,0,0,0.0
+reduced_fov,5,test,35,2,6,5,17.1
+reduced_fov,5,train,14,2,4,4,28.6
