@@ -1,0 +1,13 @@
+{
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.*",
+    "**/cache",
+    "**/data",
+    "**/test_data",
+    "eval/results",
+    "controllers/maze_robot/runs",
+    "_local_archive"
+  ]
+}
