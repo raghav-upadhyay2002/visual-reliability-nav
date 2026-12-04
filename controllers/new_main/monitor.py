@@ -10,13 +10,15 @@ Other settings:
     NAV_MONITOR_SEED   which of the 5 trained models (default 0)
     NAV_MONITOR_RATE   (random) warnings per picture
     NAV_MONITOR_SPEED  (slow) speed factor, 0..1
+    NAV_RESPONSE       stop (default, round 5) or look (round 6, "stop and look", see LookResponse below)
+    NAV_MONITOR_DURATIONS  (random with look) lengths in pictures, comma separated, to draw each random warning's length from
 
 What it does (every 8th control step = 0.512 s, as when the predictors were trained):
     the robot's own picture (what the camera gave, after the camera corruption) and its own signals of the last 0.9 s
     (wheel commands, wall straight ahead, wall share of the picture) -> score -> 4-picture moving average
     -> alarm ON while the average is >= the threshold (the 1 false-alarm/min threshold, chosen offline on validation data,
        thresholds.json) -> one warning when the alarm starts and then every 2 s while it stays ON.
-    A warning makes the robot STOP for 1.0 s (both wheels 0); then the navigator drives again.
+    With NAV_RESPONSE=stop a warning makes the robot STOP for 1.0 s (both wheels 0); then the navigator drives again.
 The navigator keeps running during the stop (its odometry sees that the robot is standing still); the monitor only replaces
 the wheel commands after the navigator has set them. Inputs are only the robot's own picture and log signals, never the
 simulator's truth. The models belong to the fold of the test maze, so they never saw this maze.
@@ -33,6 +35,8 @@ import sys
 import cv2
 import numpy as np
 
+from grid_map import WALL as WALL_SCORE      # (read only: counting the wall squares of the navigator's map)
+
 PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PVO = os.path.join(PROJECT, 'eval', 'predictor_vs_ood')
 ROUND5 = os.path.join(PVO, 'round5')
@@ -42,6 +46,15 @@ SMOOTH = 4                 # moving average over this many pictures
 WARN_EVERY_S = 2.0         # while the alarm is ON: one warning this often
 STOP_S = 1.0               # response to a warning: stand still this long
 SIGNAL_STEPS, SIGNAL_STRIDE = 8, 2
+LOOK_SETTLE_S = 0.3        # "stop and look": stand still this long first,
+LOOK_ANGLE = math.radians(40)  # turn this far towards the side the planned path bends to, and back,
+LOOK_SPEED = 1.0           # rad/s wheel speed while looking (half the navigator's turning speed)
+LOOK_MAX_S = 6.0           # give up a look after this long (the robot cannot turn)
+LOOK_PAUSE_S = 3.0         # no new look this long after a look
+PATH_AHEAD = 0.20          # m, the path point that far ahead decides the side
+CAP = 0.4 * 6.28           # rad/s, fastest wheel while driving forward with a warning on (40% of the motors' limit)
+RAMP = 1.5                 # rad/s, largest wheel-speed change per step (as in the navigator: sudden changes rock the camera)
+DRIVING = ('explore', 'to ball (path)', 'to ball (straight)')    # a look only starts while the navigator is driving
 METHODS = {'ours': ('sig_cc_H3', True), 'ours_pic': ('pic_cc_H3', False), 'ood': ('ood_vib', None)}
 
 
@@ -84,6 +97,83 @@ def picture_for_model(picture_bgr):
     return np.asarray(Image.fromarray(rgb).resize((64, 48), Image.BILINEAR if narrow else Image.BOX))
 
 
+class LookResponse:
+    """Round 6 response, the same for every warning method:
+    when a warning STARTS (alarm goes ON) while the navigator is driving: stop, turn on the spot about 40 degrees towards the
+    side the planned path bends to, turn back, and hand the wheels back to the navigator. While the warning stays ON, forward
+    driving is capped at 40% of the motors' limit. After a look, no new look for 3 s.
+    The navigator keeps running the whole time (it processes the pictures and maps while the robot turns); only the wheel
+    commands are replaced. Angles are measured with the robot's own odometry."""
+
+    def __init__(self, nav):
+        self.nav = nav
+        self.applied = (0.0, 0.0)
+        self.phase = None                 # None, 'settle', 'out', 'back'
+        self.started = self.ended = -math.inf
+        self.side, self.heading0, self.reached = 1, 0.0, 0.0
+        self.looks, self.look_time, self.capped_time, self.lost_time = 0, 0.0, 0.0, 0.0
+        self.rows = []                    # one row per look (with what the navigator's map gained during it)
+
+    def side_of_path(self):
+        """+1 = left, -1 = right: where the path point PATH_AHEAD ahead lies (left if there is no path)"""
+        x, y, heading = self.nav.odometry.pose()
+        path = self.nav.path
+        if not path:
+            return 1
+        nearest = min(range(len(path)), key=lambda i: math.dist(path[i], (x, y)))
+        target = next((p for p in path[nearest:] if math.dist(p, (x, y)) >= PATH_AHEAD), path[-1])
+        bearing = math.atan2(target[1] - y, target[0] - x) - heading
+        return 1 if math.sin(bearing) >= 0 else -1
+
+    def start(self, now):
+        """a warning has started: look now, if the navigator is driving and the last look is long enough ago"""
+        if self.phase or self.nav.state not in DRIVING or now - self.ended < LOOK_PAUSE_S:
+            return False
+        self.phase, self.started, self.side = 'settle', now, self.side_of_path()
+        self.heading0, self.reached = self.nav.odometry.pose()[2], 0.0
+        self.walls0 = self.nav.map.score > WALL_SCORE
+        self.seen0 = self.nav.map.seen.copy()
+        self.looks += 1
+        return True
+
+    def finish(self, now):
+        walls = self.nav.map.score > WALL_SCORE
+        self.rows.append(dict(start_s=round(self.started, 3), end_s=round(now, 3), side=self.side,
+                              turned_deg=round(math.degrees(self.reached), 1), walls_before=int(self.walls0.sum()),
+                              walls_new=int((walls & ~self.walls0).sum()), walls_lost=int((self.walls0 & ~walls).sum()),
+                              seen_new=int((self.nav.map.seen & ~self.seen0).sum())))
+        self.phase, self.ended = None, now
+
+    def wheels(self, now, warning_on):
+        """the wheel speeds for this step, from the navigator's own (nav.left, nav.right)"""
+        nav, dt = self.nav, self.nav.step_ms / 1000
+        target = (nav.left, nav.right)
+        if self.phase:
+            d = self.nav.odometry.pose()[2] - self.heading0
+            turned = self.side * math.atan2(math.sin(d), math.cos(d))       # + = towards the side of the look
+            self.reached = max(self.reached, turned)
+            if self.phase == 'settle' and now - self.started >= LOOK_SETTLE_S:
+                self.phase = 'out'
+            if self.phase == 'out' and turned >= LOOK_ANGLE:
+                self.phase = 'back'
+            if (self.phase == 'back' and turned <= 0.0) or now - self.started > LOOK_MAX_S:
+                self.finish(now)
+        if self.phase:
+            way = {'settle': 0, 'out': self.side, 'back': -self.side}[self.phase]
+            target = (-way * LOOK_SPEED, way * LOOK_SPEED)
+            self.look_time += dt
+            self.lost_time += dt
+        elif warning_on and nav.left + nav.right > 0 and max(nav.left, nav.right) > CAP:
+            scale = CAP / max(nav.left, nav.right)
+            target = (scale * nav.left, scale * nav.right)
+            self.capped_time += dt
+            self.lost_time += (1 - scale) * dt
+        self.applied = tuple(t if abs(t - a) <= RAMP + 1e-9 else a + math.copysign(RAMP, t - a) for t, a in zip(target, self.applied))
+        if self.applied != (nav.left, nav.right):          # (without a warning the navigator's commands stay untouched)
+            nav.left_motor.setVelocity(self.applied[0])
+            nav.right_motor.setVelocity(self.applied[1])
+
+
 class Monitor:
     def __init__(self, nav, kind):
         self.nav, self.kind = nav, kind
@@ -105,6 +195,15 @@ class Monitor:
         self.rng = random.Random(f'{world}_{nav.judge.start_name}_{os.environ.get("NAV_CORRUPTION", "clean")}')
         self.rate = float(os.environ.get('NAV_MONITOR_RATE', '0'))
         self.speed = float(os.environ.get('NAV_MONITOR_SPEED', '1'))
+        response = os.environ.get('NAV_RESPONSE', 'stop')
+        if response not in ('stop', 'look'):
+            raise ValueError(f'NAV_RESPONSE={response!r}: use stop or look')
+        self.look = LookResponse(nav) if response == 'look' and kind != 'slow' else None
+        self.warning_on = False
+        self.durations = [int(d) for d in os.environ.get('NAV_MONITOR_DURATIONS', '').split(',') if d]
+        self.random_left = 0                                # (random with look) pictures the current random warning still lasts
+        if self.look and kind == 'random' and not self.durations:
+            raise ValueError('NAV_MONITOR=random with NAV_RESPONSE=look needs NAV_MONITOR_DURATIONS')
         if kind in METHODS:
             self.load(METHODS[kind])
         elif kind not in ('random', 'slow'):
@@ -149,6 +248,9 @@ class Monitor:
             return
         if step % PICTURE_EVERY == 0:
             self.on_picture(step, now)
+        if self.look:
+            self.look.wheels(now, self.warning_on)
+            return
         if now < self.stop_until:
             self.stop_time += nav.step_ms / 1000
             nav.left_motor.setVelocity(0.0)
@@ -157,7 +259,12 @@ class Monitor:
     def on_picture(self, step, now):
         score = smoothed = float('nan')
         alarm_on = warning = False
-        if self.kind == 'random':
+        if self.kind == 'random' and self.look:                  # random warnings that last as long as ours do
+            if self.random_left > 0:
+                alarm_on, self.random_left = True, self.random_left - 1
+            elif not self.warning_on and self.rng.random() < self.rate:
+                alarm_on, self.random_left = True, self.rng.choice(self.durations) - 1
+        elif self.kind == 'random':
             warning = now >= self.stop_until and self.rng.random() < self.rate
         else:
             score = self.score(step)
@@ -165,11 +272,15 @@ class Monitor:
             smoothed = float(np.mean(self.scores[-SMOOTH:]))
             alarm_on, warning = self.alarm.update(smoothed, now)
         stopped = False
-        if warning and now >= self.stop_until:             # (a warning during a stop is ignored)
+        if self.look:                                      # round 6: a warning STARTS when the alarm goes ON
+            warning = alarm_on and not self.warning_on
+            self.warning_on = alarm_on
+            stopped = warning and self.look.start(now)
+        elif warning and now >= self.stop_until:           # (a warning during a stop is ignored)
             self.stop_until = now + STOP_S
             self.stops += 1
             stopped = True
-        self.rows.append((step, round(now, 3), score, smoothed, int(alarm_on), int(warning), int(stopped)))
+        self.rows.append((step, round(now, 3), score, smoothed, int(alarm_on), int(warning), int(stopped), self.nav.state))
 
     def score(self, step):
         torch, nets = self.torch, self.nets
@@ -189,11 +300,20 @@ class Monitor:
         if not folder:
             return
         with open(os.path.join(folder, 'monitor.csv'), 'w') as f:
-            f.write('step,time_s,score,smoothed,alarm,warning,stop\n')
+            f.write('step,time_s,score,smoothed,alarm,warning,stop,state\n')
             f.writelines(','.join(str(v) for v in row) + '\n' for row in self.rows)
         summary = dict(method=self.kind, fold=self.fold, seed=self.seed, pictures=len(self.rows), stops=self.stops,
                        stop_time_s=round(self.stop_time, 3), threshold=self.alarm.threshold if self.alarm else None,
                        rate=self.rate, speed=self.speed)
+        if self.look:
+            if self.look.phase:                            # (the run ended in the middle of a look)
+                self.look.finish(self.robot.getTime())
+            summary.update(response='look', stops=self.look.looks, stop_time_s=round(self.look.look_time, 3),
+                           capped_time_s=round(self.look.capped_time, 3), lost_time_s=round(self.look.lost_time, 3))
+            with open(os.path.join(folder, 'looks.csv'), 'w') as f:
+                names = ['start_s', 'end_s', 'side', 'turned_deg', 'walls_before', 'walls_new', 'walls_lost', 'seen_new']
+                f.write(','.join(names) + '\n')
+                f.writelines(','.join(str(row[n]) for n in names) + '\n' for row in self.look.rows)
         json.dump(summary, open(os.path.join(folder, 'monitor_summary.json'), 'w'))
 
 
