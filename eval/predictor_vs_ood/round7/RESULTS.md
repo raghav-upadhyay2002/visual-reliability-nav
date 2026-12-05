@@ -18,7 +18,8 @@ Warnings **started per driving minute / false warnings per run minute** (the 1-p
 | random | 2.9 / 10.0 | 0.4 / 1.7 | 2.5 / 5.0 | 0.2 / 1.4 | 2.3 / 4.5 |
 
 - The predictor reads the navigator's wheel commands, not the monitor's stop, turn or speed cap (live and recomputed scores differ by at most 0.0002). So during a look it is told "forward" (41% of steps) or "turning" (57%) while the motors do the look.
-- In the 2 s after a run's first look, against the same moments without it (63 pairs): score 0.48 vs 0.44 (difference 95% interval -0.01 to +0.10), alarm on 44% vs 45%.
+- Score in the 2 s after a look vs normal driving: 0.42 vs 0.30 (alarm on 43% vs 26%), but looks only start when the score is already high.
+- Fairer: after a run's first look, against the same moments without it (63 pairs): score 0.48 vs 0.44 (difference 95% interval -0.01 to +0.10), alarm on 44% vs 45%, new warnings from look start to 5 s after 19 vs 13 (not a clear difference).
 - Whole runs, with vs without the response: warnings started per run minute 1.51 vs 1.63, alarm on 17% vs 12% of the time, false warnings per minute 5.5 vs 4.1. Paths differ after the first stop, so the logs do not show why.
 
 ## 2. ORACLE DIAGNOSTIC
