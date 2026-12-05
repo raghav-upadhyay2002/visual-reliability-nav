@@ -6,6 +6,11 @@ Switched on by the environment variable NAV_MONITOR (off when it is not set; new
     ood         OOD-KL (variational information bottleneck network trained on clean pictures)
     random      warnings at random, NAV_MONITOR_RATE = probability of a warning per picture
     slow        no warnings: all wheel speeds are multiplied by NAV_MONITOR_SPEED (the "just drive slower" control)
+    oracle      ** DIAGNOSTIC ONLY, not a method: the warning is read from the SIMULATOR'S TRUTH ** (round 7, upper bound of
+                what the "stop and look" response can do with perfect warnings; needs NAV_RESPONSE=look). Checked every control
+                step: ON while the true centre-to-wall distance is below 8 cm, or while keeping the navigator's current wheel
+                commands for 1 s would bring the robot within 6 cm of a true wall. A look starts whenever the warning is ON (not
+                only when it switches on), still only while the navigator is driving and not within 3 s of the last look.
 Other settings:
     NAV_MONITOR_SEED   which of the 5 trained models (default 0)
     NAV_MONITOR_RATE   (random) warnings per picture
@@ -21,7 +26,8 @@ What it does (every 8th control step = 0.512 s, as when the predictors were trai
     With NAV_RESPONSE=stop a warning makes the robot STOP for 1.0 s (both wheels 0); then the navigator drives again.
 The navigator keeps running during the stop (its odometry sees that the robot is standing still); the monitor only replaces
 the wheel commands after the navigator has set them. Inputs are only the robot's own picture and log signals, never the
-simulator's truth. The models belong to the fold of the test maze, so they never saw this maze.
+simulator's truth (the one exception is the diagnostic 'oracle' above, which is not a method the robot could use). The models
+belong to the fold of the test maze, so they never saw this maze.
 
 Files written next to the run's step log (NAV_LOG_DIR): monitor.csv (one row per picture) and monitor_summary.json.
 """
@@ -36,6 +42,7 @@ import cv2
 import numpy as np
 
 from grid_map import WALL as WALL_SCORE      # (read only: counting the wall squares of the navigator's map)
+from odometry import WHEEL_RADIUS
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PVO = os.path.join(PROJECT, 'eval', 'predictor_vs_ood')
@@ -56,6 +63,24 @@ CAP = 0.4 * 6.28           # rad/s, fastest wheel while driving forward with a w
 RAMP = 1.5                 # rad/s, largest wheel-speed change per step (as in the navigator: sudden changes rock the camera)
 DRIVING = ('explore', 'to ball (path)', 'to ball (straight)')    # a look only starts while the navigator is driving
 METHODS = {'ours': ('sig_cc_H3', True), 'ours_pic': ('pic_cc_H3', False), 'ood': ('ood_vib', None)}
+ORACLE_NEAR = 0.08         # m, DIAGNOSTIC oracle: warning ON while the TRUE centre-to-wall distance is below this,
+ORACLE_AHEAD_S = 1.0       #   or while keeping the current wheel commands this long (s)
+ORACLE_HIT = 0.06          #   would bring the robot within this distance (m) of a true wall
+AXLE = 0.052               # m between the two wheels (E-puck.proto: wheels at y = +-0.026)
+
+
+def rollout(x, y, heading, left, right, seconds=ORACLE_AHEAD_S, parts=16):
+    """The positions over the next `seconds` of a two-wheel robot whose wheel speeds (rad/s) stay as they are
+    (a straight line or an arc), at `parts` equally spaced times."""
+    speed = WHEEL_RADIUS * (left + right) / 2
+    turn = WHEEL_RADIUS * (right - left) / AXLE
+    dt = seconds / parts
+    points = []
+    for _ in range(parts):
+        middle = heading + turn * dt / 2
+        x, y, heading = x + speed * dt * math.cos(middle), y + speed * dt * math.sin(middle), heading + turn * dt
+        points.append((x, y))
+    return points
 
 
 class Alarm:
@@ -206,8 +231,14 @@ class Monitor:
             raise ValueError('NAV_MONITOR=random with NAV_RESPONSE=look needs NAV_MONITOR_DURATIONS')
         if kind in METHODS:
             self.load(METHODS[kind])
+        elif kind == 'oracle':
+            if not self.look:
+                raise ValueError('NAV_MONITOR=oracle (diagnostic) needs NAV_RESPONSE=look')
+            from wall_geometry import nearest_wall_distance_m      # (maze_nav's, put on the path by run_judge)
+            self.true_distance = nearest_wall_distance_m
+            print('monitor: DIAGNOSTIC RUN, ORACLE warnings from the simulator\'s truth (NAV_MONITOR=oracle)', flush=True)
         elif kind not in ('random', 'slow'):
-            raise ValueError(f'NAV_MONITOR={kind!r}: use ours, ours_pic, ood, random or slow')
+            raise ValueError(f'NAV_MONITOR={kind!r}: use ours, ours_pic, ood, random, slow or oracle (diagnostic)')
         # the monitor reads the picture and the wall mask the navigator itself uses (it does not run the network a second time)
         original = nav.wall_mask
 
@@ -246,7 +277,9 @@ class Monitor:
             nav.left_motor.setVelocity(self.speed * nav.left)
             nav.right_motor.setVelocity(self.speed * nav.right)
             return
-        if step % PICTURE_EVERY == 0:
+        if self.kind == 'oracle':
+            self.on_oracle(step, now)
+        elif step % PICTURE_EVERY == 0:
             self.on_picture(step, now)
         if self.look:
             self.look.wheels(now, self.warning_on)
@@ -255,6 +288,19 @@ class Monitor:
             self.stop_time += nav.step_ms / 1000
             nav.left_motor.setVelocity(0.0)
             nav.right_motor.setVelocity(0.0)
+
+    def on_oracle(self, step, now):
+        """DIAGNOSTIC ONLY, SIMULATOR TRUTH. Every control step: is the robot close to a wall, or about to be if the wheels
+        kept the navigator's current commands? A look starts whenever that is so (LookResponse keeps the 3 s between looks)."""
+        judge = self.nav.judge                                   # (it has just read the true position for this step)
+        o = judge.node.getOrientation()
+        ahead = min(self.true_distance(p, judge.wall_boxes, *judge.grid)
+                    for p in rollout(*judge.last_xy, math.atan2(o[3], o[0]), self.nav.left, self.nav.right))
+        on = judge.clearance < ORACLE_NEAR or ahead < ORACLE_HIT
+        onset = on and not self.warning_on
+        self.warning_on = on
+        stopped = on and self.look.start(now)
+        self.rows.append((step, round(now, 3), round(judge.clearance, 4), round(ahead, 4), int(on), int(onset), int(stopped), self.nav.state))
 
     def on_picture(self, step, now):
         score = smoothed = float('nan')
@@ -300,11 +346,14 @@ class Monitor:
         if not folder:
             return
         with open(os.path.join(folder, 'monitor.csv'), 'w') as f:
-            f.write('step,time_s,score,smoothed,alarm,warning,stop,state\n')
+            columns = 'true_distance_m,rollout_distance_m' if self.kind == 'oracle' else 'score,smoothed'
+            f.write(f'step,time_s,{columns},alarm,warning,stop,state\n')
             f.writelines(','.join(str(v) for v in row) + '\n' for row in self.rows)
         summary = dict(method=self.kind, fold=self.fold, seed=self.seed, pictures=len(self.rows), stops=self.stops,
                        stop_time_s=round(self.stop_time, 3), threshold=self.alarm.threshold if self.alarm else None,
                        rate=self.rate, speed=self.speed)
+        if self.kind == 'oracle':                  # (here one row of monitor.csv is one control step, not one picture)
+            summary.update(diagnostic='ORACLE: warnings from the simulator truth, not a method', rows_are='control steps')
         if self.look:
             if self.look.phase:                            # (the run ended in the middle of a look)
                 self.look.finish(self.robot.getTime())
