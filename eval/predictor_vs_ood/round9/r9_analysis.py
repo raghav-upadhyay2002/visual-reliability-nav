@@ -25,6 +25,7 @@ import pandas as pd                                      # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'round7'))
+import r9_common                                         # noqa: E402
 import r9_run                                            # noqa: E402
 import oracle_run as orc                                 # noqa: E402
 
@@ -96,7 +97,7 @@ def read(random_name):
                         m = pd.read_csv(os.path.join(folder, 'monitor.csv'))
                         if condition.startswith(('ours', 'rule')):
                             label, rate = condition.split('_')
-                            checks['thresholds_wrong'] += s['threshold'] != thresholds[label][rate][str(r8_run.r8.FOLD_OF[r.world])]
+                            checks['thresholds_wrong'] += s['threshold'] != thresholds[label][rate][str(r9_common.r8.FOLD_OF[r.world])]
                         checks['looks_without_warning'] += sum(not m[m.time_s <= k.start_s + 1e-6].alarm.iloc[-1] for k in looks.itertuples())
                         on = m.alarm.values.astype(bool)
                         none = pd.read_csv(os.path.join(cl.run_folder('none', corruption, r), 'steps.csv.gz'), usecols=['true_x', 'true_y'])
