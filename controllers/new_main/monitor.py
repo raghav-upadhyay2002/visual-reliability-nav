@@ -11,6 +11,11 @@ Switched on by the environment variable NAV_MONITOR (off when it is not set; new
                 step: ON while the true centre-to-wall distance is below 8 cm, or while keeping the navigator's current wheel
                 commands for 1 s would bring the robot within 6 cm of a true wall. A look starts whenever the warning is ON (not
                 only when it switches on), still only while the navigator is driving and not within 3 s of the last look.
+    r9          round-9 methods, chosen by NAV_R9_METHOD: ours_sig (picture + signals, re-trained with the label fix), ours_sig_rel (the same
+                with the RELATIVE rule: smoothed score minus the median of this run's smoothed scores over the previous 20 s), or a
+                simple rule: brightness, blur, wall_share, wall_rise, lr (eval/predictor_vs_ood/round9/r9_features.py, parameters in
+                round9/simple_params.json). NAV_R9_LABEL / NAV_R9_RATE pick the threshold in NAV_MONITOR_THRESHOLDS
+                (round9/thresholds_closed_loop.json: label -> warnings per driving minute -> fold).
 Other settings:
     NAV_MONITOR_SEED   which of the 5 trained models (default 0)
     NAV_MONITOR_RATE   (random) warnings per picture
@@ -52,6 +57,7 @@ from odometry import WHEEL_RADIUS
 PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PVO = os.path.join(PROJECT, 'eval', 'predictor_vs_ood')
 ROUND5 = os.path.join(PVO, 'round5')
+ROUND9 = os.path.join(PVO, 'round9')
 
 PICTURE_EVERY = 8          # control steps between two pictures (0.512 s)
 SMOOTH = 4                 # moving average over this many pictures
@@ -68,6 +74,8 @@ CAP = 0.4 * 6.28           # rad/s, fastest wheel while driving forward with a w
 RAMP = 1.5                 # rad/s, largest wheel-speed change per step (as in the navigator: sudden changes rock the camera)
 DRIVING = ('explore', 'to ball (path)', 'to ball (straight)')    # a look only starts while the navigator is driving
 METHODS = {'ours': ('sig_cc_H3', True), 'ours_pic': ('pic_cc_H3', False), 'ood': ('ood_vib', None)}
+RELATIVE_WINDOW_S = 20.0   # round 9 relative rule: median of the smoothed scores over this many previous seconds
+RISE_STEPS = 32            # round 9 wall_rise rule: the wall share now minus the share 32 control steps (2.05 s) ago
 ORACLE_NEAR = 0.08         # m, DIAGNOSTIC oracle: warning ON while the TRUE centre-to-wall distance is below this,
 ORACLE_AHEAD_S = 1.0       #   or while keeping the current wheel commands this long (s)
 ORACLE_HIT = 0.06          #   would bring the robot within this distance (m) of a true wall
@@ -236,7 +244,12 @@ class Monitor:
         self.random_left = 0                                # (random with look) pictures the current random warning still lasts
         if self.look and kind == 'random' and not self.durations:
             raise ValueError('NAV_MONITOR=random with NAV_RESPONSE=look needs NAV_MONITOR_DURATIONS')
-        if kind in METHODS:
+        self.r9 = os.environ.get('NAV_R9_METHOD') if kind == 'r9' else None
+        self.relative = self.r9 == 'ours_sig_rel'
+        self.smoothed_history = []                          # (time, smoothed score) of this run, for the relative rule
+        if kind == 'r9':
+            self.load9()
+        elif kind in METHODS:
             self.load(METHODS[kind])
         elif kind == 'oracle':
             if not self.look:
@@ -245,7 +258,7 @@ class Monitor:
             self.true_distance = nearest_wall_distance_m
             print('monitor: DIAGNOSTIC RUN, ORACLE warnings from the simulator\'s truth (NAV_MONITOR=oracle)', flush=True)
         elif kind not in ('random', 'slow'):
-            raise ValueError(f'NAV_MONITOR={kind!r}: use ours, ours_pic, ood, random, slow or oracle (diagnostic)')
+            raise ValueError(f'NAV_MONITOR={kind!r}: use ours, ours_pic, ood, r9, random, slow or oracle (diagnostic)')
         # the monitor reads the picture and the wall mask the navigator itself uses (it does not run the network a second time)
         original = nav.wall_mask
 
@@ -271,6 +284,24 @@ class Monitor:
         self.model = nets.VIB() if use_signals is None else nets.PictureNet(use_signals)
         self.model.load_state_dict(torch.load(path, map_location='cpu'))
         self.model.eval()
+
+    def load9(self):
+        """round-9 methods: the threshold of this fold, the re-trained model (ours) or the parameters of the simple rule"""
+        if self.fold is None:
+            raise RuntimeError('the round-9 methods exist for the 5 test mazes only (test_maze_01 .. 05)')
+        thresholds = json.load(open(os.environ['NAV_MONITOR_THRESHOLDS']))
+        self.alarm = Alarm(thresholds[os.environ['NAV_R9_LABEL']][os.environ['NAV_R9_RATE']][str(self.fold)])
+        if self.r9 in ('ours_sig', 'ours_sig_rel'):
+            import torch
+            torch.set_num_threads(1)
+            sys.path.insert(0, PVO)
+            import models as nets
+            self.torch, self.nets, self.use_signals = torch, nets, True
+            self.model = nets.PictureNet(True)
+            self.model.load_state_dict(torch.load(os.path.join(ROUND9, 'models', f'fixed__sig_cc_H3_s{self.seed}__fold{self.fold}.pt'), map_location='cpu'))
+            self.model.eval()
+        else:
+            self.rule = json.load(open(os.path.join(ROUND9, 'simple_params.json')))[str(self.fold)]
 
     # ---------- every step ----------
     def after_step(self):
@@ -325,6 +356,8 @@ class Monitor:
             score = self.score(step)
             self.scores.append(score)
             smoothed = float(np.mean(self.scores[-SMOOTH:]))
+            if self.relative:
+                smoothed = self.relative_of(smoothed, now)
             alarm_on, warning = self.alarm.update(smoothed, now)
         stopped = False
         if self.look:                                      # round 6: a warning STARTS when the alarm goes ON
@@ -337,7 +370,32 @@ class Monitor:
             stopped = True
         self.rows.append((step, round(now, 3), score, smoothed, int(alarm_on), int(warning), int(stopped), self.nav.state))
 
+    def rule_score(self, step):
+        """round-9 simple rules (r9_features.py): higher = more danger"""
+        name, p = self.r9, self.rule
+        if name == 'wall_share':
+            return p[name] * self.history[step][3]
+        if name == 'wall_rise':
+            return p[name] * (self.history[step][3] - self.history[step - RISE_STEPS][3] if step >= RISE_STEPS else 0.0)
+        if name == 'lr':
+            idx = np.maximum(step - SIGNAL_STRIDE * np.arange(SIGNAL_STEPS), 0)
+            x = np.array([self.history[i] for i in idx], dtype=np.float64).reshape(-1)
+            q = p['lr']
+            return float(((x - np.array(q['mean'])) / np.array(q['std'])) @ np.array(q['coef']) + q['intercept'])
+        pic = picture_for_model(self.picture)
+        if name == 'brightness':
+            return p[name] * float(pic.mean())
+        return p[name] * float(cv2.Laplacian(cv2.cvtColor(pic, cv2.COLOR_RGB2GRAY), cv2.CV_64F).var())
+
+    def relative_of(self, smoothed, now):
+        """smoothed score minus the median of this run's smoothed scores over the previous 20 s (0 for the first picture)"""
+        before = [v for t, v in self.smoothed_history if now - RELATIVE_WINDOW_S - 1e-9 <= t < now - 1e-9]
+        self.smoothed_history.append((now, smoothed))
+        return smoothed - float(np.median(before)) if before else 0.0
+
     def score(self, step):
+        if self.r9 and self.model is None:
+            return self.rule_score(step)
         torch, nets = self.torch, self.nets
         pic = torch.from_numpy(picture_for_model(self.picture)[None])
         x = nets.to_float(pic)
@@ -358,7 +416,7 @@ class Monitor:
             columns = 'true_distance_m,rollout_distance_m' if self.kind == 'oracle' else 'score,smoothed'
             f.write(f'step,time_s,{columns},alarm,warning,stop,state\n')
             f.writelines(','.join(str(v) for v in row) + '\n' for row in self.rows)
-        summary = dict(method=self.kind, fold=self.fold, seed=self.seed, pictures=len(self.rows), stops=self.stops,
+        summary = dict(method=self.kind, r9=self.r9, fold=self.fold, seed=self.seed, pictures=len(self.rows), stops=self.stops,
                        stop_time_s=round(self.stop_time, 3), threshold=self.alarm.threshold if self.alarm else None,
                        rate=self.rate, speed=self.speed)
         if self.kind == 'oracle':                  # (here one row of monitor.csv is one control step, not one picture)

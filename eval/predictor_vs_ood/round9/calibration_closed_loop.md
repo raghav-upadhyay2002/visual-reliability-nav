@@ -1,0 +1,32 @@
+| method | rate (warnings per driving min) | fold | threshold | warnings / driving min | starts / driving min | alarm on |
+|---|---|---|---|---|---|---|
+| ours (ours_sig_rel) | 0.75 | 0 | 0.5539 | 0.76 | 0.49 | 1% |
+| ours (ours_sig_rel) | 0.75 | 1 | 0.5373 | 0.75 | 0.62 | 1% |
+| ours (ours_sig_rel) | 0.75 | 2 | 0.4939 | 0.78 | 0.59 | 1% |
+| ours (ours_sig_rel) | 0.75 | 3 | 0.4397 | 0.76 | 0.66 | 0% |
+| ours (ours_sig_rel) | 0.75 | 4 | 0.3777 | 0.72 | 0.47 | 1% |
+| ours (ours_sig_rel) | 1.5 | 0 | 0.4791 | 1.55 | 1.06 | 2% |
+| ours (ours_sig_rel) | 1.5 | 1 | 0.4620 | 1.54 | 0.96 | 2% |
+| ours (ours_sig_rel) | 1.5 | 2 | 0.3953 | 1.48 | 0.98 | 1% |
+| ours (ours_sig_rel) | 1.5 | 3 | 0.3557 | 1.57 | 0.96 | 1% |
+| ours (ours_sig_rel) | 1.5 | 4 | 0.3172 | 1.51 | 0.91 | 2% |
+| ours (ours_sig_rel) | 3.0 | 0 | 0.3767 | 3.03 | 2.01 | 4% |
+| ours (ours_sig_rel) | 3.0 | 1 | 0.3347 | 2.95 | 1.41 | 4% |
+| ours (ours_sig_rel) | 3.0 | 2 | 0.2207 | 2.93 | 1.72 | 3% |
+| ours (ours_sig_rel) | 3.0 | 3 | 0.2402 | 2.94 | 1.47 | 2% |
+| ours (ours_sig_rel) | 3.0 | 4 | 0.2468 | 2.96 | 1.57 | 4% |
+| rule (brightness) | 0.75 | 0 | 146.6608 | 0.73 | 0.36 | 1% |
+| rule (brightness) | 0.75 | 1 | 124.9193 | 0.75 | 0.42 | 1% |
+| rule (brightness) | 0.75 | 2 | 189.6831 | 0.74 | 0.55 | 1% |
+| rule (brightness) | 0.75 | 3 | 100.4797 | 0.76 | 0.61 | 1% |
+| rule (brightness) | 0.75 | 4 | 125.2950 | 0.72 | 0.44 | 1% |
+| rule (brightness) | 1.5 | 0 | 143.3009 | 1.48 | 0.86 | 2% |
+| rule (brightness) | 1.5 | 1 | 124.0250 | 1.50 | 0.71 | 2% |
+| rule (brightness) | 1.5 | 2 | 185.7627 | 1.52 | 0.82 | 2% |
+| rule (brightness) | 1.5 | 3 | 98.6214 | 1.52 | 0.96 | 3% |
+| rule (brightness) | 1.5 | 4 | 123.7381 | 1.51 | 0.94 | 2% |
+| rule (brightness) | 3.0 | 0 | 139.9793 | 3.10 | 1.52 | 5% |
+| rule (brightness) | 3.0 | 1 | 121.6606 | 3.03 | 0.87 | 4% |
+| rule (brightness) | 3.0 | 2 | 180.1067 | 2.97 | 1.25 | 6% |
+| rule (brightness) | 3.0 | 3 | 96.2961 | 2.94 | 1.78 | 5% |
+| rule (brightness) | 3.0 | 4 | 122.1301 | 2.93 | 1.73 | 5% |

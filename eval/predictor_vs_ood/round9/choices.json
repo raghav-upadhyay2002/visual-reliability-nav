@@ -1,0 +1,18 @@
+{
+ "rule": "brightness",
+ "ours": "ours_sig_rel",
+ "criterion": {
+  "brightness": 23.958333333333332,
+  "blur": 17.708333333333332,
+  "wall_share": 5.208333333333333,
+  "wall_rise": 1.5625,
+  "lr": 11.458333333333334,
+  "ours_sig": 29.166666666666668,
+  "ours_sig_rel": 29.6875,
+  "ours_pic": 21.354166666666668,
+  "ours_pic_single": 16.666666666666668,
+  "ours_sig_old": 30.729166666666668,
+  "ours_pic_old": 31.770833333333332,
+  "ood_kl": 5.208333333333333
+ }
+}
