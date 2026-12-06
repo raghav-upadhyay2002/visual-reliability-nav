@@ -15,7 +15,12 @@ Other settings:
     NAV_MONITOR_SEED   which of the 5 trained models (default 0)
     NAV_MONITOR_RATE   (random) warnings per picture
     NAV_MONITOR_SPEED  (slow) speed factor, 0..1
-    NAV_RESPONSE       stop (default, round 5) or look (round 6, "stop and look", see LookResponse below)
+    NAV_RESPONSE       stop (default, round 5), look (round 6, "stop and look", see LookResponse below) or repeat (round 7/8:
+                       the same, but a look starts whenever the warning is ON, not only when it switches on; the 3 s between
+                       looks and the speed cap stay)
+    NAV_MONITOR_THRESHOLDS     (ours, ood) a thresholds file to use instead of round5/thresholds.json (round 8: ours' threshold
+                       chosen for the closed loop)
+    NAV_MONITOR_RATE_IDLE      (random) warnings per picture while the navigator is not driving (default: NAV_MONITOR_RATE)
     NAV_MONITOR_DURATIONS  (random with look) lengths in pictures, comma separated, to draw each random warning's length from
 
 What it does (every 8th control step = 0.512 s, as when the predictors were trained):
@@ -221,9 +226,11 @@ class Monitor:
         self.rate = float(os.environ.get('NAV_MONITOR_RATE', '0'))
         self.speed = float(os.environ.get('NAV_MONITOR_SPEED', '1'))
         response = os.environ.get('NAV_RESPONSE', 'stop')
-        if response not in ('stop', 'look'):
-            raise ValueError(f'NAV_RESPONSE={response!r}: use stop or look')
-        self.look = LookResponse(nav) if response == 'look' and kind != 'slow' else None
+        if response not in ('stop', 'look', 'repeat'):
+            raise ValueError(f'NAV_RESPONSE={response!r}: use stop, look or repeat')
+        self.look = LookResponse(nav) if response in ('look', 'repeat') and kind != 'slow' else None
+        self.repeat = response == 'repeat'                  # a look whenever the warning is ON
+        self.rate_idle = float(os.environ.get('NAV_MONITOR_RATE_IDLE', self.rate))
         self.warning_on = False
         self.durations = [int(d) for d in os.environ.get('NAV_MONITOR_DURATIONS', '').split(',') if d]
         self.random_left = 0                                # (random with look) pictures the current random warning still lasts
@@ -257,7 +264,7 @@ class Monitor:
         name, use_signals = spec
         if self.fold is None:
             raise RuntimeError('the monitor models exist for the 5 test mazes only (test_maze_01 .. 05)')
-        thresholds = json.load(open(os.path.join(ROUND5, 'thresholds.json')))
+        thresholds = json.load(open(os.environ.get('NAV_MONITOR_THRESHOLDS') or os.path.join(ROUND5, 'thresholds.json')))
         self.alarm = Alarm(thresholds[name][str(self.seed)][str(self.fold)])
         self.use_signals = use_signals
         path = os.path.join(ROUND5, 'models', f'main__{name}_s{self.seed}__fold{self.fold}.pt')
@@ -281,6 +288,8 @@ class Monitor:
             self.on_oracle(step, now)
         elif step % PICTURE_EVERY == 0:
             self.on_picture(step, now)
+        if self.repeat and self.warning_on:                 # (LookResponse keeps the 3 s between looks)
+            self.look.start(now)
         if self.look:
             self.look.wheels(now, self.warning_on)
             return
@@ -308,7 +317,7 @@ class Monitor:
         if self.kind == 'random' and self.look:                  # random warnings that last as long as ours do
             if self.random_left > 0:
                 alarm_on, self.random_left = True, self.random_left - 1
-            elif not self.warning_on and self.rng.random() < self.rate:
+            elif not self.warning_on and self.rng.random() < (self.rate if self.nav.state in DRIVING else self.rate_idle):
                 alarm_on, self.random_left = True, self.rng.choice(self.durations) - 1
         elif self.kind == 'random':
             warning = now >= self.stop_until and self.rng.random() < self.rate
@@ -357,7 +366,8 @@ class Monitor:
         if self.look:
             if self.look.phase:                            # (the run ended in the middle of a look)
                 self.look.finish(self.robot.getTime())
-            summary.update(response='look', stops=self.look.looks, stop_time_s=round(self.look.look_time, 3),
+            summary.update(response='repeat' if self.repeat else 'look', rate_idle=self.rate_idle,
+                           stops=self.look.looks, stop_time_s=round(self.look.look_time, 3),
                            capped_time_s=round(self.look.capped_time, 3), lost_time_s=round(self.look.lost_time, 3))
             with open(os.path.join(folder, 'looks.csv'), 'w') as f:
                 names = ['start_s', 'end_s', 'side', 'turned_deg', 'walls_before', 'walls_new', 'walls_lost', 'seen_new']
