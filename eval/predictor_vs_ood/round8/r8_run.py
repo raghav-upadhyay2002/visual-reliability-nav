@@ -1,9 +1,9 @@
 """Round 8, step 2: every warning method with the round-7 response (a look whenever the warning is on and there was none in the
 last 3 s; 40% speed cap while it is on), on the 150 test-maze starts of rounds 6-7, 120 s.
 
-  python eval/predictor_vs_ood/round8/closed_loop_run.py check     # 2 single runs first
-  python eval/predictor_vs_ood/round8/closed_loop_run.py all       # ours, then OOD-KL (occlusion only), then random
-  python eval/predictor_vs_ood/round8/closed_loop_run.py random S  # random again with both rates multiplied by S
+  python eval/predictor_vs_ood/round8/r8_run.py check     # 2 single runs first
+  python eval/predictor_vs_ood/round8/r8_run.py all       # ours, then OOD-KL (occlusion only), then random
+  python eval/predictor_vs_ood/round8/r8_run.py random S  # random again with both rates multiplied by S
 
   ours     picture + signals, seed 0, the closed-loop threshold of step 1 (thresholds_closed_loop.json)
   ood      OOD-KL with its frozen threshold; occlusion only (it never warned on reduced_fov and motion_blur in round 6, so
