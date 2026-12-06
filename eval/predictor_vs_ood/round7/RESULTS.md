@@ -1,10 +1,12 @@
 # Round 7: alarm rate, feedback from stops, ORACLE diagnostic
 
-**(1) Alarm rate far above 1 per minute? Yes.** Ours: 5.5 false warnings per minute on the three danger corruptions.
+**(1) Alarm rate far above 1 per minute? Yes.** Ours: 5.2 false warnings per minute on the three danger corruptions (corrected, see the note below; first written as 5.5).
 
 **(2) Feedback from stops into the predictor? Not through the wheel commands, and no clear extra warnings right after a stop.** With the response, though, the alarm stayed on longer.
 
 **(3) ORACLE DIAGNOSTIC (simulator truth, not a method): fewer close calls and collisions than no warning? Yes.** Close calls 18 → 2, collisions 5 → 1 in 150 runs; success about the same.
+
+**Correction, 2026-12-06 (found in round 8):** the false-warning numbers in this report counted the extra picture the alarm stays on at its end as one more warning, which the threshold-choosing code does not. Corrected here; `alarm_feedback.md` still shows the first numbers (ours danger 5.51 / 4.11, OOD-KL 6.20). Warnings started, time on and all ORACLE results are unaffected.
 
 ## 1. Existing round-6 logs
 
@@ -12,15 +14,15 @@ Warnings **started per driving minute / false warnings per run minute** (the 1-p
 
 | | reduced_fov | occlusion | motion_blur | noise | 3 danger |
 |---|---|---|---|---|---|
-| ours | 2.3 / 11.0 | 2.3 / 1.8 | 3.2 / 7.3 | 0.5 / 3.4 | 2.7 / 5.5 |
-| ours, recomputed on no-warning runs | 2.9 / 8.2 | 2.1 / 1.4 | 3.5 / 5.7 | 0.6 / 3.5 | 3.1 / 4.1 |
-| OOD-KL | 0 / 0 | 1.0 / 13.3 | 0 / 0 | 0 / 0 | 0.2 / 6.2 |
+| ours | 2.3 / 10.4 | 2.3 / 1.7 | 3.2 / 6.8 | 0.5 / 3.4 | 2.7 / 5.2 |
+| ours, recomputed on no-warning runs | 2.9 / 7.3 | 2.1 / 1.3 | 3.5 / 5.3 | 0.6 / 3.4 | 3.1 / 3.7 |
+| OOD-KL | 0 / 0 | 1.0 / 13.1 | 0 / 0 | 0 / 0 | 0.2 / 6.1 |
 | random | 2.9 / 10.0 | 0.4 / 1.7 | 2.5 / 5.0 | 0.2 / 1.4 | 2.3 / 4.5 |
 
 - The predictor reads the navigator's wheel commands, not the monitor's stop, turn or speed cap (live and recomputed scores differ by at most 0.0002). So during a look it is told "forward" (41% of steps) or "turning" (57%) while the motors do the look.
 - Score in the 2 s after a look vs normal driving: 0.42 vs 0.30 (alarm on 43% vs 26%), but looks only start when the score is already high.
 - Fairer: after a run's first look, against the same moments without it (63 pairs): score 0.48 vs 0.44 (difference 95% interval -0.01 to +0.10), alarm on 44% vs 45%, new warnings from look start to 5 s after 19 vs 13 (not a clear difference).
-- Whole runs, with vs without the response: warnings started per run minute 1.51 vs 1.63, alarm on 17% vs 12% of the time, false warnings per minute 5.5 vs 4.1. Paths differ after the first stop, so the logs do not show why.
+- Whole runs, with vs without the response: warnings started per run minute 1.51 vs 1.63, alarm on 17% vs 12% of the time, false warnings per minute 5.2 vs 3.7 (difference +1.4, 95% +0.9 to +2.0). Paths differ after the first stop, so the logs do not show why.
 
 ## 2. ORACLE DIAGNOSTIC
 
