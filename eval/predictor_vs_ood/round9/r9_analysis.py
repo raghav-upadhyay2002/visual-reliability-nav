@@ -155,27 +155,26 @@ def paired_table(runs, pairs):
 
 
 def plot(runs, path):
-    mazes = cl.MAZES
-    rng = np.random.default_rng(3)
-    draws = rng.integers(0, len(mazes), (N_BOOT, len(mazes)))
+    """one point per method and threshold: collisions (x) against success (y), % of the 150 test starts. Points only: the 95% intervals
+    over the 5 mazes are wide (about +-2 points in x, about +-12 in y) and are in tables.md"""
     fig, ax = plt.subplots(figsize=(7.5, 5.2))
-    style = {'none': ('black', 'o'), 'ORACLE': ('tab:purple', 'D'), 'ood': ('tab:gray', 's'), 'random': ('tab:orange', 'v')}
+    style = {'none': ('black', 'o', 'no warning'), 'ORACLE': ('tab:purple', 'D', 'ORACLE (diagnostic)'), 'ood': ('tab:gray', 's', 'OOD-KL'),
+             'random': ('tab:orange', 'v', 'random, matched to ours 1.5')}
+    lines = {'ours': ('tab:blue', 'o', 'ours (relative rule)'), 'rule': ('tab:green', '^', 'brightness rule')}
     for c in CONDITIONS:
         r = runs[runs.condition == c]
         if len(r) == 0:
             continue
-        coll = np.array([r[r.world == m].collided.sum() for m in mazes])
-        succ = np.array([r[r.world == m].success.sum() for m in mazes])
-        n = np.array([(r.world == m).sum() for m in mazes])
-        x, y = 100 * coll.sum() / n.sum(), 100 * succ.sum() / n.sum()
-        xb, yb = 100 * coll[draws].sum(axis=1) / n[draws].sum(axis=1), 100 * succ[draws].sum(axis=1) / n[draws].sum(axis=1)
-        color, marker = style.get(c, ('tab:blue', 'o') if c.startswith('ours') else ('tab:green', '^'))
-        ax.errorbar(x, y, xerr=[[x - np.percentile(xb, 2.5)], [np.percentile(xb, 97.5) - x]], yerr=[[y - np.percentile(yb, 2.5)], [np.percentile(yb, 97.5) - y]],
-                    fmt=marker, color=color, alpha=0.8, capsize=2, markersize=7)
-        ax.annotate(NAMES[c].replace(' (diagnostic)', '*').replace(' (side baseline)', '').replace(', matched to ours 1.5', ''), (x, y), textcoords='offset points', xytext=(5, 4), fontsize=7)
-    ax.set_xlabel('runs with a collision, % of 150 (lower is better)')
+        x, y = 100 * r.collided.mean(), 100 * r.success.mean()
+        family = c.split('_')[0]
+        color, marker, label = style[c] if c in style else lines[family]
+        ax.plot([x], [y], marker, color=color, markersize=8, alpha=0.85, label=label if (c in style or c.endswith('_0.75')) else None)
+        if family in lines:
+            ax.annotate(c.split('_')[1], (x, y), textcoords='offset points', xytext=(6, 5 if family == 'ours' else -11), fontsize=8, color=color)
+    ax.set_xlabel('runs with a collision, % of 150 (lower is better); one run = 0.67 points')
     ax.set_ylabel('runs that reached the target without collision, % of 150')
-    ax.set_title('Collisions against success (bars: 95% over the 5 test mazes). * = ORACLE, diagnostic')
+    ax.set_title('Collisions against success; numbers = warnings per driving minute', fontsize=10)
+    ax.legend(fontsize=8, loc='lower left')
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
