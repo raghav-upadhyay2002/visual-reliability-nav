@@ -4,7 +4,7 @@ It uses the simulator's truth (true robot position, true wall boxes, true ball p
 robot itself is NOT allowed to use. Nothing here is ever passed to the navigator: the judge only
 reads the world, and at the end it stops the run and writes one line of results.
 
-It reuses maze_nav's own code (config.py, spawn.py, wall_geometry.py, world_meta.py), so the rules are
+It reuses maze_nav's own code (legacy/config.py, spawn.py, wall_geometry.py, world_meta.py), so the rules are
 exactly the same as the earlier maze_nav evaluation. Checked every step, in this order:
     collided   robot centre closer than COLLISION_CLEARANCE_M (4 cm) to a wall surface
     success    robot centre closer than TARGET_RADIUS (10 cm) to where the ball was at the start
@@ -25,8 +25,8 @@ import os
 import sys
 import time
 
-MAZE_NAV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'maze_nav')
-sys.path.insert(1, MAZE_NAV)    # right after new_main's own folder (which stays first)
+LEGACY = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'legacy')   # maze_nav's rules, kept in git here
+sys.path.insert(1, LEGACY)     # right after new_main's own folder (which stays first)
 
 from config import TARGET_RADIUS, COLLISION_CLEARANCE_M      # noqa: E402  (maze_nav's rules)
 from spawn import randomize_spawn                           # noqa: E402

@@ -28,8 +28,8 @@ import zlib
 
 import numpy as np
 
-sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'maze_nav'))
-import corruption as maze_nav_corruption     # noqa: E402  (controllers/maze_nav/corruption.py)
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'legacy'))
+import corruption as maze_nav_corruption     # noqa: E402  (controllers/new_main/legacy/corruption.py)
 
 TYPES = ['low_illumination', 'motion_blur', 'defocus_blur', 'occlusion', 'noise', 'brightness_contrast', 'reduced_fov']
 KEEP_WIDTH = {1: 0.85, 2: 0.7, 3: 0.55, 4: 0.4, 5: 0.25}   # reduced_fov: share of the picture width still visible

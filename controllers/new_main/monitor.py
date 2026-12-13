@@ -254,7 +254,7 @@ class Monitor:
         elif kind == 'oracle':
             if not self.look:
                 raise ValueError('NAV_MONITOR=oracle (diagnostic) needs NAV_RESPONSE=look')
-            from wall_geometry import nearest_wall_distance_m      # (maze_nav's, put on the path by run_judge)
+            from wall_geometry import nearest_wall_distance_m      # (legacy/, put on the path by run_judge)
             self.true_distance = nearest_wall_distance_m
             print('monitor: DIAGNOSTIC RUN, ORACLE warnings from the simulator\'s truth (NAV_MONITOR=oracle)', flush=True)
         elif kind not in ('random', 'slow'):

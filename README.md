@@ -10,17 +10,18 @@ The current robot is `controllers/new_main/`: a wall-finding neural network
 turns each camera picture into a wall mask, the walls are drawn into a map
 while the robot tracks its own position from the wheel encoders and gyro, and
 it explores until it sees the ball and drives to it. The camera corruptions
-(`controllers/maze_nav/corruption.py`) are so far only wired into the older
-`maze_nav` controller, not into `new_main`.
+(`NAV_CORRUPTION`, `NAV_SEVERITY`) are applied by `controllers/new_main/camera_corruption.py`,
+which uses the old `maze_nav` corruption code kept in `controllers/new_main/legacy/`.
 
 ## Current status
 
 The latest full sweep of `new_main` (`eval/nav_eval.py`, 2026-10-08, clean camera, 100 runs = 20
 mazes x 5 starts) scored **100/100 (100%) success** -- zero collisions, zero timeouts, on every
 training, validation and test maze. See [`docs/RESULTS.md`](docs/RESULTS.md) for the full
-breakdown. That number is clean-camera only: the camera corruptions used in the older `maze_nav`
-analysis (`docs/RESULTS_maze_nav_baseline.md`) are not yet wired into `new_main`, so reliability
-under corruption for the current controller is still an open question, not a measured one.
+breakdown. That number is clean-camera only. Runs with a corrupted camera are switched on with
+`NAV_CORRUPTION` / `NAV_SEVERITY` (see `camera_corruption.py`); `NAV_WALLS=true` is a diagnostic that
+gives the navigator the simulator's true wall mask instead of the network's. The older `maze_nav`
+analysis is in `docs/RESULTS_maze_nav_baseline.md`.
 
 ## Prerequisites
 
@@ -82,8 +83,13 @@ eval/nav_eval.py            Batch evaluation of new_main itself (not just the wa
                             webots_launch.py with the older maze_nav sweep below.
 
 OLDER CODE (kept for now)
+controllers/new_main/legacy/ The five old maze_nav modules new_main still needs (config.py = judge
+                            rules, spawn.py = start placement incl. cornerNN starts, wall_geometry.py,
+                            world_meta.py, corruption.py = the camera corruptions). Kept in git so a
+                            fresh clone runs.
 controllers/maze_nav/       The first baseline controller (colour-based wall/target detection, wall
-                            following) with camera corruption (corruption.py) and per-trial CSV logs.
+                            following). No longer in git (removed in 93e480c); restore it from 93e480c^
+                            if needed. Its corruption.py and the helpers above now live in legacy/.
 eval/                       The rest of eval/ (run_eval.py, sweep.py, report.py, predictor/, figures/)
                             is the evaluation sweep for maze_nav: runs (world, corruption, severity,
                             seed) headless, plus scoring, predictor and figures. Output goes to
@@ -238,7 +244,9 @@ up to date from the latest batch's `summary.md`.
 Everything below belongs to the older `controllers/maze_nav/` controller. All
 worlds now name `new_main` as their controller, and the sweep launches worlds as
 they are, so to run `maze_nav` again a world's `controller` line has to be
-changed back to `"maze_nav"` first.
+changed back to `"maze_nav"` first. The `maze_nav` folder itself is no longer in git: restore it with
+`git checkout 93e480c^ -- controllers/maze_nav` (the files `new_main` needs are in
+`controllers/new_main/legacy/`, so `new_main` does not depend on it).
 
 ### Running one maze_nav trial manually
 
